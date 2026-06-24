@@ -44,6 +44,24 @@ IF(BUILD_LUA)
 	)
 	TARGET_LINK_LIBRARIES(ubus_lua ubus)
 
+	# Only link against a shared Lua 5.1 library. Linking the static liblua.a
+	# would copy the whole Lua VM into the module. An unversioned liblua.so
+	# may belong to another Lua version, so the real file name of the library
+	# has to show Lua 5.1, like liblua.so.5.1.5 on OpenWrt.
+	FIND_LIBRARY(LUA_SHARED_LIBRARY
+		NAMES
+			liblua5.1${CMAKE_SHARED_LIBRARY_SUFFIX}
+			liblua-5.1${CMAKE_SHARED_LIBRARY_SUFFIX}
+			liblua${CMAKE_SHARED_LIBRARY_SUFFIX}
+	)
+	IF(LUA_SHARED_LIBRARY)
+		GET_FILENAME_COMPONENT(LUA_SHARED_LIBRARY_FILE ${LUA_SHARED_LIBRARY} REALPATH)
+		GET_FILENAME_COMPONENT(LUA_SHARED_LIBRARY_FILE ${LUA_SHARED_LIBRARY_FILE} NAME)
+		IF(LUA_SHARED_LIBRARY_FILE MATCHES "5\\.1([^0-9]|$)")
+			TARGET_LINK_LIBRARIES(ubus_lua ${LUA_SHARED_LIBRARY})
+		ENDIF()
+	ENDIF()
+
 	INSTALL(TARGETS ubus_lua
 		LIBRARY DESTINATION ${LUAPATH}
 	)
