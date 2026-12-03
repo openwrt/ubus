@@ -17,12 +17,15 @@
 
 static void
 ubus_process_unsubscribe(struct ubus_context *ctx, struct ubus_msghdr *hdr,
-			 struct ubus_object *obj, struct blob_attr **attrbuf, int fd)
+			 struct ubus_object *obj, struct blob_attr **attrbuf, int fd,
+			 int pidfd)
 {
 	struct ubus_subscriber *s;
 
 	if (fd >= 0)
 		close(fd);
+	if (pidfd >= 0)
+		close(pidfd);
 
 	if (!obj || !attrbuf[UBUS_ATTR_TARGET])
 		return;
@@ -37,10 +40,13 @@ ubus_process_unsubscribe(struct ubus_context *ctx, struct ubus_msghdr *hdr,
 
 static void
 ubus_process_notify(struct ubus_context *ctx, struct ubus_msghdr *hdr,
-		    struct ubus_object *obj, struct blob_attr **attrbuf, int fd)
+		    struct ubus_object *obj, struct blob_attr **attrbuf, int fd,
+		    int pidfd)
 {
 	if (fd >= 0)
 		close(fd);
+	if (pidfd >= 0)
+		close(pidfd);
 
 	if (!obj || !attrbuf[UBUS_ATTR_ACTIVE])
 		return;
@@ -64,11 +70,13 @@ ubus_object_find_method(const struct ubus_object *obj, const char *name)
 
 static void
 ubus_process_invoke(struct ubus_context *ctx, struct ubus_msghdr *hdr,
-		    struct ubus_object *obj, struct blob_attr **attrbuf, int fd)
+		    struct ubus_object *obj, struct blob_attr **attrbuf, int fd,
+		    int pidfd)
 {
 	struct ubus_request_data req = {
 		.fd = -1,
 		.req_fd = fd,
+		.caller_pidfd = pidfd,
 	};
 	const struct ubus_method *method = NULL;
 	int ret;
@@ -123,20 +131,25 @@ found:
 	if (req.deferred || no_reply) {
 		if (req.req_fd >= 0)
 			close(req.req_fd);
+		if (req.caller_pidfd >= 0)
+			close(req.caller_pidfd);
 		return;
 	}
 
 send:
 	if (req.req_fd >= 0)
 		close(req.req_fd);
+	if (req.caller_pidfd >= 0)
+		close(req.caller_pidfd);
 	ubus_complete_deferred_request(ctx, &req, ret);
 }
 
 
-void __hidden ubus_process_obj_msg(struct ubus_context *ctx, struct ubus_msghdr_buf *buf, int fd)
+void __hidden ubus_process_obj_msg(struct ubus_context *ctx, struct ubus_msghdr_buf *buf, int fd,
+				   int pidfd)
 {
 	void (*cb)(struct ubus_context *, struct ubus_msghdr *,
-		   struct ubus_object *, struct blob_attr **, int fd);
+		   struct ubus_object *, struct blob_attr **, int fd, int pidfd);
 	struct ubus_msghdr *hdr = &buf->hdr;
 	struct blob_attr **attrbuf;
 	struct ubus_object *obj;
@@ -168,7 +181,7 @@ void __hidden ubus_process_obj_msg(struct ubus_context *ctx, struct ubus_msghdr_
 		buf->data = NULL;
 	}
 
-	cb(ctx, hdr, obj, attrbuf, fd);
+	cb(ctx, hdr, obj, attrbuf, fd, pidfd);
 
 	if (prev_data) {
 		if (buf->data)
@@ -182,6 +195,8 @@ void __hidden ubus_process_obj_msg(struct ubus_context *ctx, struct ubus_msghdr_
 drop:
 	if (fd >= 0)
 		close(fd);
+	if (pidfd >= 0)
+		close(pidfd);
 }
 
 static void ubus_add_object_cb(struct ubus_request *req, int type, struct blob_attr *msg)
@@ -239,6 +254,9 @@ static int __ubus_add_object(struct ubus_context *ctx, struct ubus_object *obj)
 	int ret;
 
 	blob_buf_init(&b, 0);
+
+	if (obj->flags)
+		blob_put_int32(&b, UBUS_ATTR_OBJFLAGS, obj->flags);
 
 	if (obj->name && obj->type) {
 		blob_put_string(&b, UBUS_ATTR_OBJPATH, obj->name);

@@ -35,11 +35,30 @@ static struct ubus_msg_buf *ubus_msg_ref(struct ubus_msg_buf *ub)
 		 */
 		new_ub->fd = ub->fd;
 		ub->fd = -1;
+		new_ub->pidfd = ub->pidfd;
+		ub->pidfd = NULL;
 		return new_ub;
 	}
 
 	ub->refcount++;
 	return ub;
+}
+
+struct ubus_pidfd *ubus_pidfd_ref(struct ubus_pidfd *pidfd)
+{
+	if (pidfd)
+		pidfd->refcount++;
+
+	return pidfd;
+}
+
+void ubus_pidfd_unref(struct ubus_pidfd *pidfd)
+{
+	if (!pidfd || --pidfd->refcount)
+		return;
+
+	close(pidfd->fd);
+	free(pidfd);
 }
 
 struct ubus_msg_buf *ubus_msg_new(void *data, int len, bool shared)
@@ -77,6 +96,7 @@ void ubus_msg_free(struct ubus_msg_buf *ub)
 	case USES_EXTERNAL_BUFFER:
 		if (ub->fd >= 0)
 			close(ub->fd);
+		ubus_pidfd_unref(ub->pidfd);
 
 		free(ub);
 		break;
@@ -88,7 +108,8 @@ void ubus_msg_free(struct ubus_msg_buf *ub)
 
 ssize_t ubus_msg_writev(int fd, struct ubus_msg_buf *ub, size_t offset)
 {
-	uint8_t fd_buf[CMSG_SPACE(sizeof(int))] = { 0 };
+	uint8_t fd_buf[CMSG_SPACE(UBUS_MSG_MAX_FDS * sizeof(int))] = { 0 };
+	int fds[UBUS_MSG_MAX_FDS], n_fds = 0;
 	static struct iovec iov[2];
 	struct msghdr msghdr = { 0 };
 	struct ubus_msghdr hdr;
@@ -101,16 +122,22 @@ ssize_t ubus_msg_writev(int fd, struct ubus_msg_buf *ub, size_t offset)
 	msghdr.msg_control = fd_buf;
 	msghdr.msg_controllen = sizeof(fd_buf);
 
+	/* Send the pidfd first, so a truncated receive can only lose the caller's fd */
+	if (ub->pidfd)
+		fds[n_fds++] = ub->pidfd->fd;
+	if (ub->fd >= 0)
+		fds[n_fds++] = ub->fd;
+
 	cmsg = CMSG_FIRSTHDR(&msghdr);
 	cmsg->cmsg_type = SCM_RIGHTS;
 	cmsg->cmsg_level = SOL_SOCKET;
-	cmsg->cmsg_len = CMSG_LEN(sizeof(int));
+	cmsg->cmsg_len = CMSG_LEN(n_fds * sizeof(int));
 
 	pfd = (int *) CMSG_DATA(cmsg);
-	msghdr.msg_controllen = cmsg->cmsg_len;
+	msghdr.msg_controllen = CMSG_SPACE(n_fds * sizeof(int));
 
-	*pfd = ub->fd;
-	if (ub->fd < 0 || offset) {
+	memcpy(pfd, fds, n_fds * sizeof(int));
+	if (!n_fds || offset) {
 		msghdr.msg_control = NULL;
 		msghdr.msg_controllen = 0;
 	}
@@ -139,8 +166,10 @@ ssize_t ubus_msg_writev(int fd, struct ubus_msg_buf *ub, size_t offset)
 	return ret;
 }
 
-void ubus_msg_list_free(struct ubus_msg_buf_list *ubl)
+void ubus_msg_list_free(struct ubus_client *cl, struct ubus_msg_buf_list *ubl)
 {
+	if (ubl->msg->pidfd)
+		cl->txq_pidfds--;
 	list_del_init(&ubl->list);
 	ubus_msg_free(ubl->msg);
 	free(ubl);
@@ -166,6 +195,8 @@ static bool ubus_msg_enqueue(struct ubus_client *cl, struct ubus_msg_buf *ub)
 
 	list_add_tail(&ubl->list, &cl->tx_queue);
 	cl->txq_len += ub->len + sizeof(ub->hdr);
+	if (ubl->msg->pidfd)
+		cl->txq_pidfds++;
 	return true;
 }
 

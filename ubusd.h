@@ -25,15 +25,23 @@
 
 #define UBUS_OBJ_HASH_BITS	4
 #define UBUS_CLIENT_MAX_TXQ_LEN	UBUS_MAX_MSGLEN
+#define UBUS_CLIENT_MAX_TXQ_PIDFDS	32
 #define UBUS_CLIENT_MAX_EXTRA_GID	64
 
 extern struct blob_buf b;
+
+/* A client's pidfd, shared by the queued messages that pass it on */
+struct ubus_pidfd {
+	unsigned int refcount;
+	int fd;
+};
 
 struct ubus_msg_buf {
 	uint32_t refcount; /* ~0: uses external data buffer */
 	struct ubus_msghdr hdr;
 	struct blob_attr *data;
 	int fd;
+	struct ubus_pidfd *pidfd;
 	int len;
 };
 
@@ -55,6 +63,7 @@ struct ubus_client {
 
 	int uid;
 	int gid;
+	struct ubus_pidfd *pidfd;
 	int *extra_gid;
 	size_t n_extra_gid;
 	char *user;
@@ -65,6 +74,7 @@ struct ubus_client {
 	struct list_head cmd_queue;
 	struct list_head tx_queue;
 	unsigned int txq_ofs;
+	unsigned int txq_pidfds;
 	ssize_t txq_len;
 
 	struct ubus_msg_buf *pending_msg;
@@ -84,11 +94,13 @@ struct ubus_path {
 
 extern const char *ubusd_acl_dir;
 
+struct ubus_pidfd *ubus_pidfd_ref(struct ubus_pidfd *pidfd);
+void ubus_pidfd_unref(struct ubus_pidfd *pidfd);
 struct ubus_msg_buf *ubus_msg_new(void *data, int len, bool shared);
 void ubus_msg_send(struct ubus_client *cl, struct ubus_msg_buf *ub);
 ssize_t ubus_msg_writev(int fd, struct ubus_msg_buf *ub, size_t offset);
 void ubus_msg_free(struct ubus_msg_buf *ub);
-void ubus_msg_list_free(struct ubus_msg_buf_list *ubl);
+void ubus_msg_list_free(struct ubus_client *cl, struct ubus_msg_buf_list *ubl);
 struct blob_attr **ubus_parse_msg(struct blob_attr *msg, size_t len);
 
 struct ubus_client *ubusd_proto_new_client(int fd, uloop_fd_handler cb);
