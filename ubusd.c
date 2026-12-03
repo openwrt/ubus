@@ -35,6 +35,8 @@ static struct ubus_msg_buf *ubus_msg_ref(struct ubus_msg_buf *ub)
 		 */
 		new_ub->fd = ub->fd;
 		ub->fd = -1;
+		new_ub->pidfd = ub->pidfd;
+		ub->pidfd = -1;
 		return new_ub;
 	}
 
@@ -55,6 +57,7 @@ struct ubus_msg_buf *ubus_msg_new(void *data, int len, bool shared)
 		return NULL;
 
 	ub->fd = -1;
+	ub->pidfd = -1;
 
 	if (shared) {
 		ub->refcount = USES_EXTERNAL_BUFFER;
@@ -77,6 +80,8 @@ void ubus_msg_free(struct ubus_msg_buf *ub)
 	case USES_EXTERNAL_BUFFER:
 		if (ub->fd >= 0)
 			close(ub->fd);
+		if (ub->pidfd >= 0)
+			close(ub->pidfd);
 
 		free(ub);
 		break;
@@ -88,7 +93,8 @@ void ubus_msg_free(struct ubus_msg_buf *ub)
 
 ssize_t ubus_msg_writev(int fd, struct ubus_msg_buf *ub, size_t offset)
 {
-	uint8_t fd_buf[CMSG_SPACE(sizeof(int))] = { 0 };
+	uint8_t fd_buf[CMSG_SPACE(UBUS_MSG_MAX_FDS * sizeof(int))] = { 0 };
+	int fds[UBUS_MSG_MAX_FDS], n_fds = 0;
 	static struct iovec iov[2];
 	struct msghdr msghdr = { 0 };
 	struct ubus_msghdr hdr;
@@ -101,16 +107,22 @@ ssize_t ubus_msg_writev(int fd, struct ubus_msg_buf *ub, size_t offset)
 	msghdr.msg_control = fd_buf;
 	msghdr.msg_controllen = sizeof(fd_buf);
 
+	/* the caller's fd first, the caller's pidfd last */
+	if (ub->fd >= 0)
+		fds[n_fds++] = ub->fd;
+	if (ub->pidfd >= 0)
+		fds[n_fds++] = ub->pidfd;
+
 	cmsg = CMSG_FIRSTHDR(&msghdr);
 	cmsg->cmsg_type = SCM_RIGHTS;
 	cmsg->cmsg_level = SOL_SOCKET;
-	cmsg->cmsg_len = CMSG_LEN(sizeof(int));
+	cmsg->cmsg_len = CMSG_LEN(n_fds * sizeof(int));
 
 	pfd = (int *) CMSG_DATA(cmsg);
-	msghdr.msg_controllen = cmsg->cmsg_len;
+	msghdr.msg_controllen = CMSG_SPACE(n_fds * sizeof(int));
 
-	*pfd = ub->fd;
-	if (ub->fd < 0 || offset) {
+	memcpy(pfd, fds, n_fds * sizeof(int));
+	if (!n_fds || offset) {
 		msghdr.msg_control = NULL;
 		msghdr.msg_controllen = 0;
 	}

@@ -34,6 +34,7 @@ struct ubus_msg_buf {
 	struct ubus_msghdr hdr;
 	struct blob_attr *data;
 	int fd;
+	int pidfd;
 	int len;
 };
 
@@ -55,6 +56,7 @@ struct ubus_client {
 
 	int uid;
 	int gid;
+	int pidfd;
 	int *extra_gid;
 	size_t n_extra_gid;
 	char *user;

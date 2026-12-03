@@ -21,6 +21,12 @@
 
 #define UBUS_MSG_CHUNK_SIZE	65536
 
+/* fds per message: the caller's fd and, for objects that asked, its pidfd */
+#define UBUS_MSG_MAX_FDS	2
+
+/* UBUS_ATTR_OBJFLAGS: pass the caller's pidfd with each invoke */
+#define UBUS_OBJFLAG_CALLER_PIDFD	(1 << 0)
+
 #define UBUS_CLIENT_ID_CHANNEL		1
 
 #define UBUS_SYSTEM_OBJECT_EVENT	1
@@ -100,6 +106,9 @@ enum ubus_msg_attr {
 
 	UBUS_ATTR_USER,
 	UBUS_ATTR_GROUP,
+
+	UBUS_ATTR_OBJFLAGS,
+	UBUS_ATTR_CALLER_PIDFD,
 
 	/* must be last */
 	UBUS_ATTR_MAX,

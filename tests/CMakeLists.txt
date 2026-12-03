@@ -25,8 +25,11 @@ ADD_TEST(NAME remove-object-lost COMMAND test-remove-object-lost $<TARGET_FILE:u
 ADD_TEST(NAME remove-object-lost-san COMMAND test-remove-object-lost-san $<TARGET_FILE:ubusd>)
 ADD_TEST(NAME reconnect-events COMMAND test-reconnect-events $<TARGET_FILE:ubusd>)
 ADD_TEST(NAME reconnect-events-san COMMAND test-reconnect-events-san $<TARGET_FILE:ubusd>)
+ADD_TEST(NAME caller-pidfd COMMAND test-caller-pidfd $<TARGET_FILE:ubusd>)
+ADD_TEST(NAME caller-pidfd-san COMMAND test-caller-pidfd-san $<TARGET_FILE:ubusd>)
 SET_TESTS_PROPERTIES(remove-object-lost remove-object-lost-san
 		     reconnect-events reconnect-events-san
+		     caller-pidfd caller-pidfd-san
 		     PROPERTIES SKIP_RETURN_CODE 77)
 
 ENABLE_LANGUAGE(CXX)
