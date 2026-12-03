@@ -45,6 +45,7 @@ struct blob_buf b __hidden = {};
 struct ubus_pending_msg {
 	struct list_head list;
 	struct ubus_msghdr_buf hdr;
+	int pidfd;
 };
 
 static int ubus_cmp_id(const void *k1, const void *k2, void *ptr)
@@ -75,18 +76,24 @@ out:
 }
 
 /*
- * Note: any SCM_RIGHTS fd attached to the original message is not propagated
- * to the queued copy — the caller must close it (or hand it off) separately.
+ * Note: the caller's SCM_RIGHTS fd attached to the original message is not
+ * propagated to the queued copy — the caller must close it (or hand it off)
+ * separately. The caller's pidfd is kept with the queued copy.
  */
 static void
-ubus_queue_msg(struct ubus_context *ctx, struct ubus_msghdr_buf *buf)
+ubus_queue_msg(struct ubus_context *ctx, struct ubus_msghdr_buf *buf, int pidfd)
 {
 	struct ubus_pending_msg *pending;
 	void *data;
 
 	pending = calloc_a(sizeof(*pending), &data, blob_raw_len(buf->data));
-	if (!pending)
+	if (!pending) {
+		if (pidfd >= 0)
+			close(pidfd);
 		return;
+	}
+
+	pending->pidfd = pidfd;
 
 	pending->hdr.data = data;
 	memcpy(&pending->hdr.hdr, &buf->hdr, sizeof(buf->hdr));
@@ -96,12 +103,38 @@ ubus_queue_msg(struct ubus_context *ctx, struct ubus_msghdr_buf *buf)
 		uloop_timeout_set(&ctx->pending_timer, 1);
 }
 
-void __hidden
-ubus_process_msg(struct ubus_context *ctx, struct ubus_msghdr_buf *buf, int fd)
+/* Return whether ubusd attached the caller's pidfd to an invoke */
+static bool ubus_msg_has_caller_pidfd(struct blob_attr *msg)
 {
+	static const struct blob_attr_info policy[UBUS_ATTR_MAX] = {
+		[UBUS_ATTR_CALLER_PIDFD] = { .type = BLOB_ATTR_INT8 },
+	};
+	struct blob_attr *tb[UBUS_ATTR_MAX];
+
+	blob_parse_untrusted(msg, blob_raw_len(msg), tb, policy, UBUS_ATTR_MAX);
+	return tb[UBUS_ATTR_CALLER_PIDFD] && blob_get_u8(tb[UBUS_ATTR_CALLER_PIDFD]);
+}
+
+void __hidden
+ubus_process_msg(struct ubus_context *ctx, struct ubus_msghdr_buf *buf, int fd,
+		 int pidfd)
+{
+	/* ubusd sends the pidfd last: alone or after the caller's fd */
+	if (buf->hdr.type == UBUS_MSG_INVOKE && ubus_msg_has_caller_pidfd(buf->data)) {
+		if (pidfd < 0) {
+			pidfd = fd;
+			fd = -1;
+		}
+	} else if (pidfd >= 0) {
+		close(pidfd);
+		pidfd = -1;
+	}
+
 	switch(buf->hdr.type) {
 	case UBUS_MSG_STATUS:
 	case UBUS_MSG_DATA:
+		if (pidfd >= 0)
+			close(pidfd);
 		ubus_process_req_msg(ctx, buf, fd);
 		return;
 
@@ -112,12 +145,13 @@ ubus_process_msg(struct ubus_context *ctx, struct ubus_msghdr_buf *buf, int fd)
 		/* fallthrough */
 	case UBUS_MSG_INVOKE:
 		if (ctx->stack_depth) {
-			ubus_queue_msg(ctx, buf);
+			ubus_queue_msg(ctx, buf, pidfd);
+			pidfd = -1;
 			break;
 		}
 
 		ctx->stack_depth++;
-		ubus_process_obj_msg(ctx, buf, fd);
+		ubus_process_obj_msg(ctx, buf, fd, pidfd);
 		ctx->stack_depth--;
 		return;
 	case UBUS_MSG_MONITOR:
@@ -131,6 +165,8 @@ ubus_process_msg(struct ubus_context *ctx, struct ubus_msghdr_buf *buf, int fd)
 
 	if (fd >= 0)
 		close(fd);
+	if (pidfd >= 0)
+		close(pidfd);
 }
 
 static void ubus_process_pending_msg(struct uloop_timeout *timeout)
@@ -144,7 +180,7 @@ static void ubus_process_pending_msg(struct uloop_timeout *timeout)
 
 		pending = list_first_entry(&ctx->pending, struct ubus_pending_msg, list);
 		list_del(&pending->list);
-		ubus_process_msg(ctx, &pending->hdr, -1);
+		ubus_process_msg(ctx, &pending->hdr, -1, pending->pidfd);
 		free(pending);
 	}
 }
@@ -574,6 +610,8 @@ void ubus_shutdown(struct ubus_context *ctx)
 
 		pending = list_first_entry(&ctx->pending, struct ubus_pending_msg, list);
 		list_del(&pending->list);
+		if (pending->pidfd >= 0)
+			close(pending->pidfd);
 		free(pending);
 	}
 

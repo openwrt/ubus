@@ -131,6 +131,9 @@ struct ubus_object_type {
 	int n_methods;
 };
 
+/* ubusd passes the caller's pidfd with each call (ubus_request_get_caller_pidfd) */
+#define UBUS_OBJECT_CALLER_PIDFD	UBUS_OBJFLAG_CALLER_PIDFD
+
 struct ubus_object {
 	struct avl_node avl;
 
@@ -142,6 +145,9 @@ struct ubus_object {
 
 	ubus_state_handler_t subscribe_cb;
 	bool has_subscribers;
+
+	/* UBUS_OBJECT_* flags, set before the object is added */
+	uint8_t flags;
 
 	const struct ubus_method *methods;
 	int n_methods;
@@ -221,6 +227,9 @@ struct ubus_request_data {
 	bool deferred;
 	int fd;
 	int req_fd; /* fd received from the initial request */
+
+	/* the caller's pidfd, for objects added with UBUS_OBJECT_CALLER_PIDFD */
+	int caller_pidfd;
 };
 
 struct ubus_request {
@@ -420,6 +429,18 @@ static inline void ubus_request_set_fd(struct ubus_context *ctx,
 {
     (void) ctx;
     req->fd = fd;
+}
+
+/*
+ * Take the caller's pidfd (or -1): valid while the method handler runs and
+ * closed when it returns unless taken here; take it before deferring.
+ */
+static inline int ubus_request_get_caller_pidfd(struct ubus_request_data *req)
+{
+    int fd = req->caller_pidfd;
+    req->caller_pidfd = -1;
+
+    return fd;
 }
 
 static inline int ubus_request_get_caller_fd(struct ubus_request_data *req)

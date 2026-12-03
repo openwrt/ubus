@@ -57,6 +57,7 @@ struct ubus_object {
 
 	uint32_t event_seen;
 	uint16_t invoke_seq;
+	uint32_t flags;
 };
 
 struct ubus_object *ubusd_create_object(struct ubus_client *cl, struct blob_attr **attr,

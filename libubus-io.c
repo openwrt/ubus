@@ -165,38 +165,27 @@ int __hidden ubus_send_msg(struct ubus_context *ctx, uint32_t seq,
 
 static int recv_retry(struct ubus_context *ctx, struct iovec *iov, bool wait, int *recv_fd)
 {
-	uint8_t fd_buf[CMSG_SPACE(sizeof(int))] = { 0 };
+	uint8_t fd_buf[CMSG_SPACE(UBUS_MSG_MAX_FDS * sizeof(int))] = { 0 };
 	struct msghdr msghdr = { 0 };
 	struct cmsghdr *cmsg;
 	int total = 0;
 	int bytes;
-	int *pfd;
 	int fd;
 
 	fd = ctx->sock.fd;
 
-	msghdr.msg_iov = iov,
-	msghdr.msg_iovlen = 1,
-	msghdr.msg_control = fd_buf;
-	msghdr.msg_controllen = sizeof(fd_buf);
-
-	cmsg = CMSG_FIRSTHDR(&msghdr);
-	cmsg->cmsg_type = SCM_RIGHTS;
-	cmsg->cmsg_level = SOL_SOCKET;
-	cmsg->cmsg_len = CMSG_LEN(sizeof(int));
-
-	pfd = (int *) CMSG_DATA(cmsg);
+	msghdr.msg_iov = iov;
+	msghdr.msg_iovlen = 1;
 
 	while (iov->iov_len > 0) {
 		if (recv_fd) {
 			msghdr.msg_control = fd_buf;
-			msghdr.msg_controllen = cmsg->cmsg_len;
+			msghdr.msg_controllen = sizeof(fd_buf);
 		} else {
 			msghdr.msg_control = NULL;
 			msghdr.msg_controllen = 0;
 		}
 
-		*pfd = -1;
 		bytes = recvmsg(fd, &msghdr, 0);
 		if (!bytes)
 			return -1;
@@ -212,8 +201,27 @@ static int recv_retry(struct ubus_context *ctx, struct iovec *iov, bool wait, in
 		if (!wait && !bytes)
 			return 0;
 
-		if (recv_fd)
-			*recv_fd = *pfd;
+		if (recv_fd) {
+			int i, n = 0;
+
+			for (i = 0; i < UBUS_MSG_MAX_FDS; i++)
+				recv_fd[i] = -1;
+
+			cmsg = msghdr.msg_controllen ? CMSG_FIRSTHDR(&msghdr) : NULL;
+			if (cmsg && cmsg->cmsg_level == SOL_SOCKET &&
+			    cmsg->cmsg_type == SCM_RIGHTS)
+				n = (cmsg->cmsg_len - CMSG_LEN(0)) / sizeof(int);
+
+			for (i = 0; i < n; i++) {
+				int rfd;
+
+				memcpy(&rfd, CMSG_DATA(cmsg) + i * sizeof(int), sizeof(rfd));
+				if (i < UBUS_MSG_MAX_FDS)
+					recv_fd[i] = rfd;
+				else
+					close(rfd);
+			}
+		}
 
 		recv_fd = NULL;
 
@@ -328,27 +336,30 @@ static bool get_next_msg(struct ubus_context *ctx, int *recv_fd)
 void __hidden ubus_handle_data(struct uloop_fd *u, unsigned int events)
 {
 	struct ubus_context *ctx = container_of(u, struct ubus_context, sock);
-	int recv_fd = -1;
+	int recv_fd[UBUS_MSG_MAX_FDS] = { -1, -1 };
+	int i;
 
 	while (1) {
 		if (!ctx->stack_depth)
 			ctx->pending_timer.cb(&ctx->pending_timer);
 
-		if (!get_next_msg(ctx, &recv_fd))
+		if (!get_next_msg(ctx, recv_fd))
 			break;
-		ubus_process_msg(ctx, &ctx->msgbuf, recv_fd);
-		recv_fd = -1;
+		ubus_process_msg(ctx, &ctx->msgbuf, recv_fd[0], recv_fd[1]);
+		for (i = 0; i < UBUS_MSG_MAX_FDS; i++)
+			recv_fd[i] = -1;
 		if (uloop_cancelling() || ctx->cancel_poll)
 			break;
 	}
 
 	/*
-	 * If get_next_msg() captured an fd via the header recvmsg but then
-	 * failed (header validate, body recv, alloc), the fd is sitting in
-	 * recv_fd unowned by anyone — close it instead of leaking.
+	 * If get_next_msg() captured fds via the header recvmsg but then
+	 * failed (header validate, body recv, alloc), they are sitting in
+	 * recv_fd unowned by anyone — close them instead of leaking.
 	 */
-	if (recv_fd >= 0)
-		close(recv_fd);
+	for (i = 0; i < UBUS_MSG_MAX_FDS; i++)
+		if (recv_fd[i] >= 0)
+			close(recv_fd[i]);
 
 	if (!ctx->stack_depth)
 		ctx->pending_timer.cb(&ctx->pending_timer);
