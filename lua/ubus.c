@@ -23,6 +23,8 @@
 #define MODNAME		"ubus"
 #define METANAME	MODNAME ".meta"
 
+#define UBUS_LUA_MAX_BLOB_DEPTH	16
+
 static lua_State *state;
 
 struct ubus_lua_connection {
@@ -49,10 +51,10 @@ struct ubus_lua_subscriber {
 };
 
 static int
-ubus_lua_parse_blob(lua_State *L, struct blob_attr *attr, bool table);
+ubus_lua_parse_blob(lua_State *L, struct blob_attr *attr, bool table, int depth);
 
 static int
-ubus_lua_parse_blob_array(lua_State *L, struct blob_attr *attr, size_t len, bool table)
+ubus_lua_parse_blob_array(lua_State *L, struct blob_attr *attr, size_t len, bool table, int depth)
 {
 	int rv;
 	int idx = 1;
@@ -61,9 +63,15 @@ ubus_lua_parse_blob_array(lua_State *L, struct blob_attr *attr, size_t len, bool
 
 	lua_newtable(L);
 
+	if (depth > UBUS_LUA_MAX_BLOB_DEPTH)
+		return 1;
+
+	if (!lua_checkstack(L, 4))
+		return 1;
+
 	__blob_for_each_attr(pos, attr, rem)
 	{
-		rv = ubus_lua_parse_blob(L, pos, table);
+		rv = ubus_lua_parse_blob(L, pos, table, depth);
 
 		if (rv > 1)
 			lua_rawset(L, -3);
@@ -75,7 +83,7 @@ ubus_lua_parse_blob_array(lua_State *L, struct blob_attr *attr, size_t len, bool
 }
 
 static int
-ubus_lua_parse_blob(lua_State *L, struct blob_attr *attr, bool table)
+ubus_lua_parse_blob(lua_State *L, struct blob_attr *attr, bool table, int depth)
 {
 	int len;
 	int off = 0;
@@ -127,11 +135,11 @@ ubus_lua_parse_blob(lua_State *L, struct blob_attr *attr, bool table)
 		break;
 
 	case BLOBMSG_TYPE_ARRAY:
-		ubus_lua_parse_blob_array(L, data, len, false);
+		ubus_lua_parse_blob_array(L, data, len, false, depth + 1);
 		break;
 
 	case BLOBMSG_TYPE_TABLE:
-		ubus_lua_parse_blob_array(L, data, len, true);
+		ubus_lua_parse_blob_array(L, data, len, true, depth + 1);
 		break;
 
 	default:
@@ -321,7 +329,7 @@ ubus_method_handler(struct ubus_context *ctx, struct ubus_object *obj,
 		if (!msg)
 			lua_pushnil(state);
 		else
-			ubus_lua_parse_blob_array(state, blob_data(msg), blob_len(msg), true);
+			ubus_lua_parse_blob_array(state, blob_data(msg), blob_len(msg), true, 0);
 		lua_call(state, 2, 1);
 		if (lua_isnumber(state, -1))
 			rv = lua_tonumber(state, -1);
@@ -662,7 +670,7 @@ ubus_lua_signatures_cb(struct ubus_context *c, struct ubus_object_data *o, void 
 	if (!o->signature)
 		return;
 
-	ubus_lua_parse_blob_array(L, blob_data(o->signature), blob_len(o->signature), true);
+	ubus_lua_parse_blob_array(L, blob_data(o->signature), blob_len(o->signature), true, 0);
 }
 
 static int
@@ -695,7 +703,7 @@ ubus_lua_call_cb(struct ubus_request *req, int type, struct blob_attr *msg)
 		lua_pushnil(L);
 
 	if (msg && L)
-		ubus_lua_parse_blob_array(L, blob_data(msg), blob_len(msg), true);
+		ubus_lua_parse_blob_array(L, blob_data(msg), blob_len(msg), true, 0);
 }
 
 static int
@@ -751,7 +759,7 @@ ubus_event_handler(struct ubus_context *ctx, struct ubus_event_handler *ev,
 	lua_remove(state, -2);
 
 	if (lua_isfunction(state, -1)) {
-		ubus_lua_parse_blob_array(state, blob_data(msg), blob_len(msg), true);
+		ubus_lua_parse_blob_array(state, blob_data(msg), blob_len(msg), true, 0);
 		lua_call(state, 1, 0);
 	} else {
 		lua_pop(state, 1);
@@ -838,7 +846,7 @@ ubus_sub_notify_handler(struct ubus_context *ctx, struct ubus_object *obj,
 
 	if (lua_isfunction(state, -1)) {
 		if( msg ){
-			ubus_lua_parse_blob_array(state, blob_data(msg), blob_len(msg), true);
+			ubus_lua_parse_blob_array(state, blob_data(msg), blob_len(msg), true, 0);
 		} else {
 			lua_pushnil(state);
 		}
