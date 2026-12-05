@@ -84,7 +84,7 @@ ubus_lua_parse_blob(lua_State *L, struct blob_attr *attr, bool table)
 	if (!blobmsg_check_attr(attr, false))
 		return 0;
 
-	if (table && blobmsg_name(attr)[0])
+	if (table && blob_is_extended(attr) && blobmsg_name(attr)[0])
 	{
 		lua_pushstring(L, blobmsg_name(attr));
 		off++;
