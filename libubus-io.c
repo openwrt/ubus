@@ -57,6 +57,17 @@ static void wait_data(int fd, bool write)
 	poll(&pfd, 1, -1);
 }
 
+static ssize_t read_retry(int fd, void *buf, size_t len)
+{
+	ssize_t ret;
+
+	do {
+		ret = read(fd, buf, len);
+	} while (ret < 0 && errno == EINTR);
+
+	return ret;
+}
+
 static int writev_retry(int fd, struct iovec *iov, int iov_len, int sock_fd)
 {
 	uint8_t fd_buf[CMSG_SPACE(sizeof(int))] = { 0 };
@@ -460,7 +471,7 @@ int ubus_reconnect(struct ubus_context *ctx, const char *path)
 	if (ctx->sock.fd < 0)
 		return UBUS_STATUS_CONNECTION_FAILED;
 
-	if (read(ctx->sock.fd, &hdr, sizeof(hdr)) != sizeof(hdr))
+	if (read_retry(ctx->sock.fd, &hdr, sizeof(hdr)) != sizeof(hdr))
 		goto out_close;
 
 	if (!ubus_validate_hdr(&hdr.hdr))
@@ -474,7 +485,7 @@ int ubus_reconnect(struct ubus_context *ctx, const char *path)
 		goto out_close;
 
 	memcpy(buf, &hdr.data, sizeof(hdr.data));
-	if (read(ctx->sock.fd, blob_data(buf), blob_len(buf)) != (ssize_t) blob_len(buf))
+	if (read_retry(ctx->sock.fd, blob_data(buf), blob_len(buf)) != (ssize_t) blob_len(buf))
 		goto out_free;
 
 	ctx->local_id = be32_to_cpu(hdr.hdr.peer);

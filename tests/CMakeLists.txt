@@ -25,8 +25,11 @@ ADD_TEST(NAME remove-object-lost COMMAND test-remove-object-lost $<TARGET_FILE:u
 ADD_TEST(NAME remove-object-lost-san COMMAND test-remove-object-lost-san $<TARGET_FILE:ubusd>)
 ADD_TEST(NAME reconnect-events COMMAND test-reconnect-events $<TARGET_FILE:ubusd>)
 ADD_TEST(NAME reconnect-events-san COMMAND test-reconnect-events-san $<TARGET_FILE:ubusd>)
+ADD_TEST(NAME connect-signal COMMAND test-connect-signal $<TARGET_FILE:ubusd>)
+ADD_TEST(NAME connect-signal-san COMMAND test-connect-signal-san $<TARGET_FILE:ubusd>)
 SET_TESTS_PROPERTIES(remove-object-lost remove-object-lost-san
 		     reconnect-events reconnect-events-san
+		     connect-signal connect-signal-san
 		     PROPERTIES SKIP_RETURN_CODE 77)
 
 ENABLE_LANGUAGE(CXX)
