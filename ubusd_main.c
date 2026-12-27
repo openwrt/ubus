@@ -39,7 +39,7 @@ static void handle_client_disconnect(struct ubus_client *cl)
 	 * sent by ubus_unsubscribe), so the tx queue must be flushed last.
 	 */
 	list_for_each_entry_safe(ubl, ubl2, &cl->tx_queue, list)
-		ubus_msg_list_free(ubl);
+		ubus_msg_list_free(cl, ubl);
 	if (cl->pending_msg_fd >= 0)
 		close(cl->pending_msg_fd);
 	if (cl->pending_msg)
@@ -126,7 +126,7 @@ retry_writev:
 			goto retry_writev;
 
 		cl->txq_ofs = 0;
-		ubus_msg_list_free(ubl);
+		ubus_msg_list_free(cl, ubl);
 	}
 
 	if (list_empty(&cl->tx_queue) && (events & ULOOP_WRITE)) {

@@ -11,10 +11,15 @@
  * GNU General Public License for more details.
  */
 
+#include <sys/socket.h>
 #include <arpa/inet.h>
 #include <unistd.h>
 
 #include "ubusd.h"
+
+#if defined(__linux__) && !defined(SO_PEERPIDFD)
+#define SO_PEERPIDFD	77
+#endif
 
 struct blob_buf b;
 static struct avl_tree clients;
@@ -32,6 +37,7 @@ static const struct blob_attr_info ubus_policy[UBUS_ATTR_MAX] = {
 	[UBUS_ATTR_METHOD] = { .type = BLOB_ATTR_STRING },
 	[UBUS_ATTR_USER] = { .type = BLOB_ATTR_STRING },
 	[UBUS_ATTR_GROUP] = { .type = BLOB_ATTR_STRING },
+	[UBUS_ATTR_OBJFLAGS] = { .type = BLOB_ATTR_INT32 },
 };
 
 struct blob_attr **ubus_parse_msg(struct blob_attr *msg, size_t len)
@@ -78,22 +84,25 @@ void
 ubus_proto_send_msg_from_blob(struct ubus_client *cl, struct ubus_msg_buf *ub,
 			uint8_t type)
 {
-	/* keep the fd to be passed if it is UBUS_MSG_INVOKE */
+	/* keep the fds to be passed if it is UBUS_MSG_INVOKE */
 	int fd = ub->fd;
+	struct ubus_pidfd *pidfd = ub->pidfd;
 	ub = ubus_reply_from_blob(ub, true);
 	if (!ub) {
 		/*
-		 * The caller hands the fd over to us and clears its own copy, so
-		 * close it here when the reply could not be built; otherwise it
-		 * would be leaked.
+		 * The caller hands the fds over to us and clears its own copy, so
+		 * close them here when the reply could not be built; otherwise
+		 * they would be leaked.
 		 */
 		if (fd >= 0)
 			close(fd);
+		ubus_pidfd_unref(pidfd);
 		return;
 	}
 
 	ub->hdr.type = type;
 	ub->fd = fd;
+	ub->pidfd = pidfd;
 
 	ubus_msg_send(cl, ub);
 	ubus_msg_free(ub);
@@ -156,6 +165,9 @@ static int ubusd_handle_add_object(struct ubus_client *cl, struct ubus_msg_buf *
 	obj = ubusd_create_object(cl, attr, &status);
 	if (!obj)
 		return status;
+
+	if (attr[UBUS_ATTR_OBJFLAGS])
+		obj->flags = blob_get_u32(attr[UBUS_ATTR_OBJFLAGS]);
 
 	blob_buf_init(&b, 0);
 	blob_put_int32(&b, UBUS_ATTR_OBJID, obj->id.id);
@@ -348,7 +360,16 @@ ubusd_forward_invoke(struct ubus_client *cl, struct ubus_object *obj,
 	if (data)
 		blob_put(&b, UBUS_ATTR_DATA, blob_data(data), blob_len(data));
 
+	/* the caller's pidfd for objects that asked for it, up to a limit per receiver */
+	ub->pidfd = NULL;
+	if ((obj->flags & UBUS_OBJFLAG_CALLER_PIDFD) && cl->pidfd &&
+	    obj->client->txq_pidfds < UBUS_CLIENT_MAX_TXQ_PIDFDS) {
+		ub->pidfd = ubus_pidfd_ref(cl->pidfd);
+		blob_put_int8(&b, UBUS_ATTR_CALLER_PIDFD, 1);
+	}
+
 	ubus_proto_send_msg_from_blob(obj->client, ub, UBUS_MSG_INVOKE);
+	ub->pidfd = NULL;
 }
 
 static int ubusd_handle_invoke(struct ubus_client *cl, struct ubus_msg_buf *ub, struct blob_attr **attr)
@@ -609,6 +630,24 @@ struct ubus_client *ubusd_proto_new_client(int fd, uloop_fd_handler cb)
 	if (ubusd_acl_init_client(cl, fd))
 		goto free;
 
+	/* a reference to the client's process, kept for the objects that ask */
+#ifdef SO_PEERPIDFD
+	{
+		socklen_t len = sizeof(int);
+		int pidfd;
+
+		if (!getsockopt(fd, SOL_SOCKET, SO_PEERPIDFD, &pidfd, &len)) {
+			cl->pidfd = calloc(1, sizeof(*cl->pidfd));
+			if (cl->pidfd) {
+				cl->pidfd->refcount = 1;
+				cl->pidfd->fd = pidfd;
+			} else {
+				close(pidfd);
+			}
+		}
+	}
+#endif
+
 	INIT_LIST_HEAD(&cl->objects);
 	INIT_LIST_HEAD(&cl->cmd_queue);
 	INIT_LIST_HEAD(&cl->tx_queue);
@@ -633,6 +672,7 @@ delete_no_retmsg:
 	blob_buf_free(&cl->b);
 	ubus_free_id(&clients, &cl->id);
 acl_free:
+	ubus_pidfd_unref(cl->pidfd);
 	ubusd_acl_free_client(cl);
 free:
 	free(cl);
@@ -649,6 +689,8 @@ void ubusd_proto_free_client(struct ubus_client *cl)
 
 	ubus_msg_free(cl->retmsg);
 	blob_buf_free(&cl->b);
+
+	ubus_pidfd_unref(cl->pidfd);
 
 	ubusd_acl_free_client(cl);
 	ubus_free_id(&clients, &cl->id);

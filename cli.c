@@ -428,6 +428,8 @@ ubus_cli_get_monitor_data(struct blob_attr *data)
 		[UBUS_ATTR_NO_REPLY] = { .type = BLOB_ATTR_INT8 },
 		[UBUS_ATTR_USER] = { .type = BLOB_ATTR_STRING },
 		[UBUS_ATTR_GROUP] = { .type = BLOB_ATTR_STRING },
+		[UBUS_ATTR_OBJFLAGS] = { .type = BLOB_ATTR_INT32 },
+		[UBUS_ATTR_CALLER_PIDFD] = { .type = BLOB_ATTR_INT8 },
 	};
 	static const char * const names[UBUS_ATTR_MAX] = {
 		[UBUS_ATTR_STATUS] = "status",
@@ -441,6 +443,8 @@ ubus_cli_get_monitor_data(struct blob_attr *data)
 		[UBUS_ATTR_NO_REPLY] = "no_reply",
 		[UBUS_ATTR_USER] = "user",
 		[UBUS_ATTR_GROUP] = "group",
+		[UBUS_ATTR_OBJFLAGS] = "objflags",
+		[UBUS_ATTR_CALLER_PIDFD] = "caller_pidfd",
 	};
 	struct blob_attr *tb[UBUS_ATTR_MAX];
 	int i;
