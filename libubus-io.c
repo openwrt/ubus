@@ -197,7 +197,7 @@ static int recv_retry(struct ubus_context *ctx, struct iovec *iov, bool wait, in
 		}
 
 		*pfd = -1;
-		bytes = recvmsg(fd, &msghdr, 0);
+		bytes = recvmsg(fd, &msghdr, MSG_CMSG_CLOEXEC);
 		if (!bytes)
 			return -1;
 
