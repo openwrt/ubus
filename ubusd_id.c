@@ -11,16 +11,16 @@
  * GNU General Public License for more details.
  */
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <unistd.h>
-#include <fcntl.h>
 #ifdef __linux__
 #include <sys/random.h>
 /* Added in Linux 5.6; define it in case the libc headers are older. */
 #ifndef GRND_INSECURE
 #define GRND_INSECURE 0x0004
 #endif
+#else
+#include <stdio.h>
+#include <unistd.h>
+#include <fcntl.h>
 #endif
 #include <libubox/avl-cmp.h>
 
