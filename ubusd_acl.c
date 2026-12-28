@@ -238,25 +238,19 @@ ubusd_acl_init_client(struct ubus_client *cl, int fd)
 	cl->uid = cred.uid;
 	cl->gid = cred.gid;
 
-	cl->group = strdup(group->gr_name);
-	if (!cl->group) {
-		ULOG_ERR("Failed strdup() for group\n");
-		return -1;
-	}
-
-	cl->user = strdup(pwd->pw_name);
+	cl->user = calloc_a(strlen(pwd->pw_name) + 1,
+			    &cl->group, strlen(group->gr_name) + 1);
 	if (!cl->user) {
-		ULOG_ERR("Failed strdup() for user\n");
-		free(cl->group);
-		cl->group = NULL;
+		ULOG_ERR("Failed calloc_a() for user/group\n");
 		return -1;
 	}
+	strcpy(cl->user, pwd->pw_name);
+	strcpy(cl->group, group->gr_name);
 
 	if (ubusd_acl_load_extra_gids(cl, fd)) {
 		ULOG_ERR("Failed to load extra gids\n");
 		free(cl->user);
 		cl->user = NULL;
-		free(cl->group);
 		cl->group = NULL;
 		return -1;
 	}
@@ -268,7 +262,6 @@ void
 ubusd_acl_free_client(struct ubus_client *cl)
 {
 	free(cl->extra_gid);
-	free(cl->group);
 	free(cl->user);
 }
 
