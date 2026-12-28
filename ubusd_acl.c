@@ -28,6 +28,7 @@
 #include <libubox/ulog.h>
 
 #include "ubusd.h"
+#include "ubusd_acl.h"
 
 #ifndef SO_PEERCRED
 struct ucred {

@@ -21,7 +21,6 @@
 #include "ubusd_id.h"
 #include "ubusd_obj.h"
 #include "ubusmsg.h"
-#include "ubusd_acl.h"
 
 #define UBUS_OBJ_HASH_BITS	4
 #define UBUS_CLIENT_MAX_TXQ_LEN	UBUS_MAX_MSGLEN
