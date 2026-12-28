@@ -15,6 +15,7 @@
 
 static struct ubus_object *monitor_obj;
 static LIST_HEAD(monitors);
+static struct blob_buf mb;
 
 struct ubus_monitor {
 	struct list_head list;
@@ -71,12 +72,13 @@ ubusd_monitor_disconnect(struct ubus_client *cl)
 		return;
 
 	ubusd_monitor_free(m);
+	if (list_empty(&monitors))
+		blob_buf_free(&mb);
 }
 
 void
 ubusd_monitor_message(struct ubus_client *cl, struct ubus_msg_buf *ub, bool send)
 {
-	static struct blob_buf mb;
 	struct ubus_monitor *m;
 
 	if (list_empty(&monitors))
