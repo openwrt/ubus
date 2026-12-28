@@ -18,6 +18,7 @@
 #include <sys/stat.h>
 
 #include <syslog.h>
+#include <stdio.h>
 #include <unistd.h>
 #include <glob.h>
 #include <grp.h>
