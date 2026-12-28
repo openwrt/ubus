@@ -410,7 +410,7 @@ ubusd_acl_file_add(struct ubusd_acl_file *file)
 		if (pwd)
 			file->uid = pwd->pw_uid;
 		else
-			syslog(LOG_ERR, "unknown user %s\n", file->user);
+			syslog(LOG_ERR, "unknown %s %s\n", "user", file->user);
 	} else if (tb[ACL_GROUP]) {
 		struct group *grp;
 
@@ -419,7 +419,7 @@ ubusd_acl_file_add(struct ubusd_acl_file *file)
 		if (grp)
 			file->gid = grp->gr_gid;
 		else
-			syslog(LOG_ERR, "unknown group %s\n", file->group);
+			syslog(LOG_ERR, "unknown %s %s\n", "group", file->group);
 	} else {
 		return;
 	}
