@@ -97,6 +97,9 @@ ubus_proto_send_msg_from_blob(struct ubus_client *cl, struct ubus_msg_buf *ub,
 
 	ubus_msg_send(cl, ub);
 	ubus_msg_free(ub);
+
+	if (b.buflen > 4096)
+		blob_buf_free(&b);
 }
 
 static bool ubusd_send_hello(struct ubus_client *cl)
