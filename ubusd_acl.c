@@ -45,10 +45,7 @@ struct ubusd_acl_obj {
 
 	bool partial;
 
-	const char *user;
-	const char *group;
-	int uid;
-	int gid;
+	struct ubusd_acl_file *file;
 
 	struct blob_attr *methods;
 	struct blob_attr *tags;
@@ -84,15 +81,15 @@ ubusd_acl_match_cred(struct ubus_client *cl, struct ubusd_acl_obj *obj)
 {
 	size_t i;
 
-	if (obj->uid != -1 && cl->uid == obj->uid)
+	if (obj->file->uid != -1 && cl->uid == obj->file->uid)
 		return 0;
 
-	if (obj->gid != -1) {
-		if (cl->gid == obj->gid)
+	if (obj->file->gid != -1) {
+		if (cl->gid == obj->file->gid)
 			return 0;
 
 		for (i = 0; i < cl->n_extra_gid; i++)
-			if (cl->extra_gid[i] == obj->gid)
+			if (cl->extra_gid[i] == obj->file->gid)
 				return 0;
 	}
 
@@ -324,10 +321,7 @@ ubusd_acl_alloc_obj(struct ubusd_acl_file *file, const char *obj)
 	if (!o)
 		return NULL;
 	o->partial = partial;
-	o->user = file->user;
-	o->group = file->group;
-	o->uid = file->uid;
-	o->gid = file->gid;
+	o->file = file;
 	o->avl.key = memcpy(k, obj, len);
 
 	list_add(&o->list, &file->acl);
@@ -627,10 +621,10 @@ ubusd_reply_add(struct ubus_object *obj)
 
 		c = blobmsg_open_table(&b, NULL);
 		blobmsg_add_string(&b, "obj", obj->path.key);
-		if (acl->user)
-			blobmsg_add_string(&b, "user", acl->user);
-		if (acl->group)
-			blobmsg_add_string(&b, "group", acl->group);
+		if (acl->file->user)
+			blobmsg_add_string(&b, "user", acl->file->user);
+		if (acl->file->group)
+			blobmsg_add_string(&b, "group", acl->file->group);
 
 		blobmsg_add_field(&b, blobmsg_type(acl->priv), "acl",
 			blobmsg_data(acl->priv), blobmsg_data_len(acl->priv));
