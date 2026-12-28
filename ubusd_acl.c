@@ -521,12 +521,15 @@ ubusd_acl_load_file(const char *filename)
 		return -1;
 	}
 
+	const char *base = strrchr(filename, '/');
+	base = base ? base + 1 : filename;
+
 	/*
 	 * The vlist key must stay valid for the node's lifetime; filename
 	 * points into the glob result freed by the caller, so keep a copy.
 	 */
 	file = calloc_a(sizeof(*file), &blob, blob_raw_len(bbuf.head),
-			&name, strlen(filename) + 1);
+			&name, strlen(base) + 1);
 	if (!file)
 		return -1;
 
@@ -535,7 +538,7 @@ ubusd_acl_load_file(const char *filename)
 	memcpy(blob, bbuf.head, blob_raw_len(bbuf.head));
 	INIT_LIST_HEAD(&file->acl);
 
-	vlist_add(&ubusd_acl_files, &file->avl, strcpy(name, filename));
+	vlist_add(&ubusd_acl_files, &file->avl, strcpy(name, base));
 	syslog(LOG_INFO, "loading %s\n", filename);
 
 	return 0;
