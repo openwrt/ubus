@@ -52,7 +52,7 @@ enum {
 	EVREG_LAST,
 };
 
-static struct blobmsg_policy evr_policy[] = {
+static const struct blobmsg_policy evr_policy[] = {
 	[EVREG_PATTERN] = { .name = "pattern", .type = BLOBMSG_TYPE_STRING },
 	[EVREG_OBJECT] = { .name = "object", .type = BLOBMSG_TYPE_INT32 },
 };
@@ -203,7 +203,7 @@ enum {
 	EVMSG_LAST,
 };
 
-static struct blobmsg_policy ev_policy[] = {
+static const struct blobmsg_policy ev_policy[] = {
 	[EVMSG_ID] = { .name = "id", .type = BLOBMSG_TYPE_STRING },
 	[EVMSG_DATA] = { .name = "data", .type = BLOBMSG_TYPE_TABLE },
 };
