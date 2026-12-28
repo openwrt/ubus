@@ -376,9 +376,6 @@ static int ubus_cli_wait_for(struct ubus_context *ctx, int argc, char **argv)
 	if (ret)
 		return ret;
 
-	if (!data.n_pending)
-		return ret;
-
 	ret = ubus_lookup(ctx, NULL, wait_list_cb, &data);
 	if (ret)
 		return ret;
