@@ -571,6 +571,7 @@ ubusd_acl_load(void)
 	}
 
 	globfree(&gl);
+	blob_buf_free(&bbuf);
 	vlist_flush(&ubusd_acl_files);
 	ubusd_acl_seq++;
 	ubusd_send_event(NULL, "ubus.acl.sequence", ubusd_create_sequence_event_msg, NULL);
