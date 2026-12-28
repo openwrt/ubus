@@ -41,11 +41,7 @@ struct ubus_msg_buf_list {
 	struct ubus_msg_buf *msg;
 };
 
-struct ubus_client_cmd {
-	struct list_head list;
-	struct ubus_msg_buf *msg;
-	char *lookup_path;
-};
+struct ubus_client_cmd;
 
 struct ubus_client {
 	struct ubus_id id;
@@ -74,11 +70,6 @@ struct ubus_client {
 		struct ubus_msghdr hdr;
 		struct blob_attr data;
 	} hdrbuf;
-};
-
-struct ubus_path {
-	struct list_head list;
-	const char name[];
 };
 
 extern const char *ubusd_acl_dir;

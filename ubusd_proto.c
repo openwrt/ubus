@@ -16,6 +16,7 @@
 
 #include "ubusd.h"
 #include "ubusd_acl.h"
+#include "ubusd_cmd.h"
 
 struct blob_buf b;
 static struct avl_tree clients;
