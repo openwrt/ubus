@@ -495,16 +495,15 @@ ubus_cli_monitor_cb(struct ubus_context *ctx, uint32_t seq, struct blob_attr *ms
 	uint32_t client, peer, type;
 	bool send;
 	char *data;
+	int i;
 
 	blob_parse_untrusted(msg, blob_raw_len(msg), tb, policy, UBUS_MONITOR_MAX);
 
-	if (!tb[UBUS_MONITOR_CLIENT] ||
-	    !tb[UBUS_MONITOR_PEER] ||
-	    !tb[UBUS_MONITOR_SEND] ||
-	    !tb[UBUS_MONITOR_TYPE] ||
-	    !tb[UBUS_MONITOR_DATA]) {
-		printf("Invalid monitor msg\n");
-		return;
+	for (i = 0; i < UBUS_MONITOR_MAX; i++) {
+		if (i != UBUS_MONITOR_SEQ && !tb[i]) {
+			printf("Invalid monitor msg\n");
+			return;
+		}
 	}
 
 	send = blob_get_int32(tb[UBUS_MONITOR_SEND]);
