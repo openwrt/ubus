@@ -66,8 +66,6 @@ struct ubusd_acl_file {
 
 	struct blob_attr *blob;
 	struct list_head acl;
-
-	int ok;
 };
 
 const char *ubusd_acl_dir = "/usr/share/acl.d";
@@ -349,9 +347,6 @@ ubusd_acl_add_access(struct ubusd_acl_file *file, struct blob_attr *obj)
 	o->methods = tb[ACL_ACCESS_METHODS];
 	o->tags = tb[ACL_ACCESS_TAGS];
 	o->priv = tb[ACL_ACCESS_PRIV];
-
-	if (file->uid > 0 || file->gid > 0)
-		file->ok = 1;
 }
 
 static void
