@@ -339,6 +339,14 @@ void __hidden ubus_handle_data(struct uloop_fd *u, unsigned int events)
 			break;
 		ubus_process_msg(ctx, &ctx->msgbuf, recv_fd);
 		recv_fd = -1;
+		if (ctx->msgbuf_data_len > 4096 && !ctx->stack_depth) {
+			void *ptr = realloc(ctx->msgbuf.data, 4096);
+
+			if (ptr) {
+				ctx->msgbuf.data = ptr;
+				ctx->msgbuf_data_len = 4096;
+			}
+		}
 		if (uloop_cancelling() || ctx->cancel_poll)
 			break;
 	}
