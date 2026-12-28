@@ -90,7 +90,7 @@ void ubus_msg_free(struct ubus_msg_buf *ub)
 ssize_t ubus_msg_writev(int fd, struct ubus_msg_buf *ub, size_t offset)
 {
 	uint8_t fd_buf[CMSG_SPACE(sizeof(int))] = { 0 };
-	static struct iovec iov[2];
+	struct iovec iov[2];
 	struct msghdr msghdr = { 0 };
 	struct ubus_msghdr hdr;
 	struct cmsghdr *cmsg;
