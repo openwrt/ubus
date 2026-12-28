@@ -486,30 +486,26 @@ void __hidden ubus_process_req_msg(struct ubus_context *ctx, struct ubus_msghdr_
 	struct ubus_request *req;
 	int id = -1;
 
-	switch(hdr->type) {
-	case UBUS_MSG_STATUS:
-		req = ubus_find_request(ctx, hdr->seq, hdr->peer, &id);
-		if (!req)
-			break;
-
-		if (fd >= 0) {
-			if (req->fd_cb) {
+	req = ubus_find_request(ctx, hdr->seq, hdr->peer, &id);
+	if (req) {
+		switch (hdr->type) {
+		case UBUS_MSG_STATUS:
+			if (fd >= 0 && req->fd_cb) {
 				req->fd_cb(req, fd);
 				fd = -1;
 			}
+
+			if (id >= 0)
+				ubus_process_notify_status(req, id, buf);
+			else
+				ubus_process_req_status(req, buf);
+			break;
+
+		case UBUS_MSG_DATA:
+			if (req->data_cb || req->raw_data_cb)
+				ubus_process_req_data(req, buf);
+			break;
 		}
-
-		if (id >= 0)
-			ubus_process_notify_status(req, id, buf);
-		else
-			ubus_process_req_status(req, buf);
-		break;
-
-	case UBUS_MSG_DATA:
-		req = ubus_find_request(ctx, hdr->seq, hdr->peer, &id);
-		if (req && (req->data_cb || req->raw_data_cb))
-			ubus_process_req_data(req, buf);
-		break;
 	}
 
 	if (fd >= 0)
