@@ -93,14 +93,9 @@ static int ubusd_recv_fd(struct msghdr *msghdr)
 static void client_cb(struct uloop_fd *sock, unsigned int events)
 {
 	struct ubus_client *cl = container_of(sock, struct ubus_client, sock);
-	uint8_t fd_buf[CMSG_SPACE(sizeof(int))] = { 0 };
-	struct msghdr msghdr = { 0 };
 	struct ubus_msg_buf *ub;
 	struct ubus_msg_buf_list *ubl, *ubl2;
 	struct iovec iov;
-
-	msghdr.msg_iov = &iov;
-	msghdr.msg_iovlen = 1;
 
 	/* first try to tx more pending data */
 	list_for_each_entry_safe(ubl, ubl2, &cl->tx_queue, list) {
@@ -143,6 +138,11 @@ retry_writev:
 
 retry:
 	if (!sock->eof && cl->pending_msg_offset < (int) sizeof(cl->hdrbuf)) {
+		uint8_t fd_buf[CMSG_SPACE(sizeof(int))] = { 0 };
+		struct msghdr msghdr = {
+			.msg_iov = &iov,
+			.msg_iovlen = 1,
+		};
 		int offset = cl->pending_msg_offset;
 		int bytes;
 
