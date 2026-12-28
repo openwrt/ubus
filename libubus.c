@@ -450,25 +450,15 @@ int ubus_channel_connect(struct ubus_context *ctx, int fd,
 	if (__ubus_ctx_init(ctx))
 	    return -1;
 
-	if (ctx->sock.fd >= 0) {
-		if (ctx->sock.registered)
-			uloop_fd_delete(&ctx->sock);
-
-		close(ctx->sock.fd);
-	}
-
 	int flags = fcntl(fd, F_GETFL);
 	if (flags < 0 ||
 	    fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0 ||
 	    fcntl(fd, F_SETFD, FD_CLOEXEC) < 0) {
-		ctx->sock.fd = -1;
 		free(ctx->msgbuf.data);
 		ctx->msgbuf.data = NULL;
 		return -1;
 	}
 
-	ctx->sock.eof = false;
-	ctx->sock.error = false;
 	ctx->sock.fd = fd;
 	ctx->local_id = UBUS_CLIENT_ID_CHANNEL;
 	ctx->request_handler = handler;
