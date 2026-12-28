@@ -24,7 +24,7 @@
 #include "libubus-internal.h"
 #include "ubusmsg.h"
 
-const char *__ubus_strerror[__UBUS_STATUS_LAST] = {
+static const char *__ubus_strerror[__UBUS_STATUS_LAST] = {
 	[UBUS_STATUS_OK] = "Success",
 	[UBUS_STATUS_INVALID_COMMAND] = "Invalid command",
 	[UBUS_STATUS_INVALID_ARGUMENT] = "Invalid argument",
