@@ -237,21 +237,21 @@ ubusd_acl_init_client(struct ubus_client *cl, int fd)
 	cl->user = strdup(pwd->pw_name);
 	if (!cl->user) {
 		ULOG_ERR("Failed strdup() for user\n");
-		free(cl->group);
-		cl->group = NULL;
-		return -1;
+		goto err;
 	}
 
 	if (ubusd_acl_load_extra_gids(cl, fd)) {
 		ULOG_ERR("Failed to load extra gids\n");
-		free(cl->user);
-		cl->user = NULL;
-		free(cl->group);
-		cl->group = NULL;
-		return -1;
+		goto err;
 	}
 
 	return 0;
+
+err:
+	ubusd_acl_free_client(cl);
+	cl->user = NULL;
+	cl->group = NULL;
+	return -1;
 }
 
 void
