@@ -120,16 +120,14 @@ found:
 		ret = (method ? method->handler : ctx->request_handler)(ctx, obj,
 			&req, blob_data(attrbuf[UBUS_ATTR_METHOD]),
 			attrbuf[UBUS_ATTR_DATA]);
-	if (req.deferred || no_reply) {
-		if (req.req_fd >= 0)
-			close(req.req_fd);
-		return;
-	}
+	if (req.deferred || no_reply)
+		goto close_fd;
 
 send:
+	ubus_complete_deferred_request(ctx, &req, ret);
+close_fd:
 	if (req.req_fd >= 0)
 		close(req.req_fd);
-	ubus_complete_deferred_request(ctx, &req, ret);
 }
 
 
