@@ -101,6 +101,7 @@ int ubusd_cmd_lookup(struct ubus_client *cl, struct ubus_client_cmd *cmd);
 typedef struct ubus_msg_buf *(*event_fill_cb)(void *priv, const char *id);
 void ubusd_event_init(void);
 void ubusd_event_cleanup_object(struct ubus_object *obj);
+void ubusd_event_msg_init(const char *id);
 void ubusd_send_obj_event(struct ubus_object *obj, bool add);
 int ubusd_send_event(struct ubus_client *cl, const char *id,
 		     event_fill_cb fill_cb, void *cb_priv);

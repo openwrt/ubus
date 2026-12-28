@@ -208,15 +208,20 @@ static const struct blobmsg_policy ev_policy[] = {
 	[EVMSG_DATA] = { .name = "data", .type = BLOBMSG_TYPE_TABLE },
 };
 
+void ubusd_event_msg_init(const char *id)
+{
+	blob_buf_init(&b, 0);
+	blob_put_int32(&b, UBUS_ATTR_OBJID, 0);
+	blob_put_string(&b, UBUS_ATTR_METHOD, id);
+	blob_put_int8(&b, UBUS_ATTR_NO_REPLY, true);
+}
+
 static struct ubus_msg_buf *
 ubusd_create_event_from_msg(void *priv, const char *id)
 {
 	struct blob_attr *msg = priv;
 
-	blob_buf_init(&b, 0);
-	blob_put_int32(&b, UBUS_ATTR_OBJID, 0);
-	blob_put_string(&b, UBUS_ATTR_METHOD, id);
-	blob_put_int8(&b, UBUS_ATTR_NO_REPLY, true);
+	ubusd_event_msg_init(id);
 	blob_put(&b, UBUS_ATTR_DATA, blobmsg_data(msg), blobmsg_data_len(msg));
 
 	return ubus_msg_new(b.head, blob_raw_len(b.head), true);
@@ -267,10 +272,7 @@ ubusd_create_object_event_msg(void *priv, const char *id)
 	struct ubus_object *obj = priv;
 	void *s;
 
-	blob_buf_init(&b, 0);
-	blob_put_int32(&b, UBUS_ATTR_OBJID, 0);
-	blob_put_string(&b, UBUS_ATTR_METHOD, id);
-	blob_put_int8(&b, UBUS_ATTR_NO_REPLY, true);
+	ubusd_event_msg_init(id);
 	s = blob_nest_start(&b, UBUS_ATTR_DATA);
 	blobmsg_add_u32(&b, "id", obj->id.id);
 	blobmsg_add_string(&b, "path", obj->path.key);
