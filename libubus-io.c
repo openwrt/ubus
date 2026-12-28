@@ -255,9 +255,9 @@ static bool alloc_msg_buf(struct ubus_context *ctx, int len)
 	if (!ctx->msgbuf.data)
 		buf_len = 0;
 
-	rem = (len % UBUS_MSG_CHUNK_SIZE);
+	rem = (len % 4096);
 	if (rem > 0)
-		len += UBUS_MSG_CHUNK_SIZE - rem;
+		len += 4096 - rem;
 
 	if (len < buf_len &&
 	    ++ctx->msgbuf_reduction_counter > UBUS_MSGBUF_REDUCTION_INTERVAL) {
