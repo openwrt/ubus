@@ -312,7 +312,18 @@ static int ubusd_handle_lookup(struct ubus_client *cl, struct ubus_msg_buf *ub, 
 	return rc;
 }
 
-static struct ubus_msg_buf *retmsg;
+static struct {
+	struct blob_attr hdr;
+	int status;
+} retmsg_data;
+
+static struct ubus_msg_buf retmsg = {
+	.refcount = ~0U,
+	.hdr.type = UBUS_MSG_STATUS,
+	.data = &retmsg_data.hdr,
+	.fd = -1,
+	.len = sizeof(retmsg_data),
+};
 
 int ubusd_cmd_lookup(struct ubus_client *cl, struct ubus_client_cmd *cmd)
 {
@@ -324,13 +335,11 @@ int ubusd_cmd_lookup(struct ubus_client *cl, struct ubus_client_cmd *cmd)
 	ret = __ubusd_handle_lookup(cl, ub, attr, cmd);
 
 	if (ret != -2) {
-		int *retmsg_data = blob_data(blob_data(retmsg->data));
+		retmsg.hdr.seq = ub->hdr.seq;
+		retmsg.hdr.peer = ub->hdr.peer;
 
-		retmsg->hdr.seq = ub->hdr.seq;
-		retmsg->hdr.peer = ub->hdr.peer;
-
-		*retmsg_data = htonl(ret);
-		ubus_msg_send(cl, retmsg);
+		retmsg_data.status = htonl(ret);
+		ubus_msg_send(cl, &retmsg);
 	}
 	return ret;
 }
@@ -550,10 +559,9 @@ void ubusd_proto_receive_message(struct ubus_client *cl, struct ubus_msg_buf *ub
 {
 	ubus_cmd_cb cb = NULL;
 	int ret;
-	int *retmsg_data = blob_data(blob_data(retmsg->data));
 
-	retmsg->hdr.seq = ub->hdr.seq;
-	retmsg->hdr.peer = ub->hdr.peer;
+	retmsg.hdr.seq = ub->hdr.seq;
+	retmsg.hdr.peer = ub->hdr.peer;
 
 	if (ub->hdr.type < __UBUS_MSG_LAST)
 		cb = handlers[ub->hdr.type];
@@ -577,22 +585,8 @@ void ubusd_proto_receive_message(struct ubus_client *cl, struct ubus_msg_buf *ub
 	if (ret == -1)
 		return;
 
-	*retmsg_data = htonl(ret);
-	ubus_msg_send(cl, retmsg);
-}
-
-static void ubusd_proto_init_retmsg(void)
-{
-	static struct {
-		struct blob_attr hdr;
-		int status;
-	} retmsg_data = {
-		.hdr.id_len = cpu_to_be32((UBUS_ATTR_STATUS << 24) | sizeof(retmsg_data)),
-	};
-
-	retmsg = ubus_msg_new(&retmsg_data, sizeof(retmsg_data), true);
-	if (retmsg)
-		retmsg->hdr.type = UBUS_MSG_STATUS;
+	retmsg_data.status = htonl(ret);
+	ubus_msg_send(cl, &retmsg);
 }
 
 struct ubus_client *ubusd_proto_new_client(int fd, uloop_fd_handler cb)
@@ -681,5 +675,5 @@ void ubus_notify_unsubscribe(struct ubus_subscription *s)
 static void __constructor ubusd_proto_init(void)
 {
 	ubus_init_id_tree(&clients);
-	ubusd_proto_init_retmsg();
+	retmsg_data.hdr.id_len = cpu_to_be32((UBUS_ATTR_STATUS << 24) | sizeof(retmsg_data));
 }
