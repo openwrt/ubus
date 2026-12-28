@@ -52,10 +52,7 @@ static int ubus_cmp_id(const void *k1, const void *k2, void *ptr)
 {
 	const uint32_t *id1 = k1, *id2 = k2;
 
-	if (*id1 < *id2)
-		return -1;
-	else
-		return *id1 > *id2;
+	return (*id1 > *id2) - (*id1 < *id2);
 }
 
 const char *ubus_strerror(int error)
