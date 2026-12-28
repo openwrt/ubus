@@ -17,6 +17,7 @@
 #endif
 
 #include "ubusd.h"
+#include <errno.h>
 
 #define USES_EXTERNAL_BUFFER ~0U
 

@@ -12,6 +12,7 @@
  */
 
 #include <unistd.h>
+#include <stdio.h>
 
 #include <libubox/blobmsg_json.h>
 #include "libubus.h"

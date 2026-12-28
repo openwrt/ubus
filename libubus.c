@@ -15,6 +15,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <stdio.h>
 
 #include <libubox/blob.h>
 #include <libubox/blobmsg.h>
