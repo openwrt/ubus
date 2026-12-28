@@ -198,6 +198,14 @@ static void do_listen(struct ubus_context *ctx, struct cli_listen_data *data)
 	uloop_done();
 }
 
+static int ubus_cli_reg_error(const char *event, int ret)
+{
+	if (!simple_output)
+		fprintf(stderr, "Error while registering for event '%s': %s\n",
+			event, ubus_strerror(ret));
+	return -1;
+}
+
 static int ubus_cli_listen(struct ubus_context *ctx, int argc, char **argv)
 {
 	struct ubus_event_handler ev = {
@@ -227,12 +235,8 @@ static int ubus_cli_listen(struct ubus_context *ctx, int argc, char **argv)
 		event = argv[0];
 	} while (1);
 
-	if (ret) {
-		if (!simple_output)
-			fprintf(stderr, "Error while registering for event '%s': %s\n",
-				event, ubus_strerror(ret));
-		return -1;
-	}
+	if (ret)
+		return ubus_cli_reg_error(event, ret);
 
 	do_listen(ctx, &data);
 
@@ -267,12 +271,8 @@ static int ubus_cli_subscribe(struct ubus_context *ctx, int argc, char **argv)
 		ret = ubus_subscribe(ctx, &sub, id);
 	}
 
-	if (ret) {
-		if (!simple_output)
-			fprintf(stderr, "Error while registering for event '%s': %s\n",
-				event, ubus_strerror(ret));
-		return -1;
-	}
+	if (ret)
+		return ubus_cli_reg_error(event, ret);
 
 	do_listen(ctx, &data);
 
@@ -613,8 +613,7 @@ int main(int argc, char **argv)
 			ubus_socket = optarg;
 			break;
 		case 't':
-			listen_timeout = atoi(optarg);
-			timeout = atoi(optarg);
+			listen_timeout = timeout = atoi(optarg);
 			break;
 		case 'S':
 			simple_output = true;
