@@ -26,6 +26,7 @@
 
 #include "libubus.h"
 #include "libubus-internal.h"
+#include <errno.h>
 
 #define STATIC_IOV(_var) { .iov_base = (char *) &(_var), .iov_len = sizeof(_var) }
 

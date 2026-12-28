@@ -15,6 +15,8 @@
 #include <fcntl.h>
 #include <string.h>
 #include <syslog.h>
+#include <errno.h>
+#include <stdio.h>
 
 #include <libubox/usock.h>
 
