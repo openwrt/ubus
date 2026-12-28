@@ -8,7 +8,6 @@
 
 #include <sys/socket.h>
 #include <sys/stat.h>
-#include <sys/types.h>
 #ifdef FreeBSD
 #include <sys/param.h>
 #endif

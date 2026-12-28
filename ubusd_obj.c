@@ -12,7 +12,6 @@
  */
 
 #include "ubusd.h"
-#include "ubusd_obj.h"
 
 struct avl_tree obj_types;
 struct avl_tree objects;
