@@ -97,7 +97,7 @@ static void client_cb(struct uloop_fd *sock, unsigned int events)
 	struct msghdr msghdr = { 0 };
 	struct ubus_msg_buf *ub;
 	struct ubus_msg_buf_list *ubl, *ubl2;
-	static struct iovec iov;
+	struct iovec iov;
 
 	msghdr.msg_iov = &iov;
 	msghdr.msg_iovlen = 1;
