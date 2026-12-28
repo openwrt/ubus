@@ -583,14 +583,11 @@ void ubusd_proto_receive_message(struct ubus_client *cl, struct ubus_msg_buf *ub
 
 static int ubusd_proto_init_retmsg(struct ubus_client *cl)
 {
-	struct blob_buf *b = &cl->b;
-
-	if (blob_buf_init(&cl->b, 0))
+	if (blob_buf_init(&b, 0))
 		return -1;
-	blob_put_int32(&cl->b, UBUS_ATTR_STATUS, 0);
+	blob_put_int32(&b, UBUS_ATTR_STATUS, 0);
 
-	/* we make the 'retmsg' buffer shared with the blob_buf b, to reduce mem duplication */
-	cl->retmsg = ubus_msg_new(b->head, blob_raw_len(b->head), true);
+	cl->retmsg = ubus_msg_new(b.head, blob_raw_len(b.head), false);
 	if (!cl->retmsg)
 		return -1;
 
@@ -630,7 +627,6 @@ struct ubus_client *ubusd_proto_new_client(int fd, uloop_fd_handler cb)
 delete:
 	ubus_msg_free(cl->retmsg);
 delete_no_retmsg:
-	blob_buf_free(&cl->b);
 	ubus_free_id(&clients, &cl->id);
 acl_free:
 	ubusd_acl_free_client(cl);
@@ -648,7 +644,6 @@ void ubusd_proto_free_client(struct ubus_client *cl)
 	}
 
 	ubus_msg_free(cl->retmsg);
-	blob_buf_free(&cl->b);
 
 	ubusd_acl_free_client(cl);
 	ubus_free_id(&clients, &cl->id);

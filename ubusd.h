@@ -51,7 +51,6 @@ struct ubus_client_cmd {
 struct ubus_client {
 	struct ubus_id id;
 	struct uloop_fd sock;
-	struct blob_buf b;
 
 	int uid;
 	int gid;
