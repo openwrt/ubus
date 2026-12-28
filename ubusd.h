@@ -67,7 +67,6 @@ struct ubus_client {
 	ssize_t txq_len;
 
 	struct ubus_msg_buf *pending_msg;
-	struct ubus_msg_buf *retmsg;
 	int pending_msg_offset;
 	int pending_msg_fd;
 	struct {
