@@ -288,7 +288,7 @@ static void sighup_handler(int sig)
 
 static void sighup_fd_cb(struct uloop_fd *ufd, unsigned int events)
 {
-	char buf[16];
+	char buf[4];
 	while (read(ufd->fd, buf, sizeof(buf)) > 0)
 		;
 	ubusd_acl_load();
