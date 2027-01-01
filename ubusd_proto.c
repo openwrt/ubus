@@ -371,8 +371,14 @@ static int ubusd_handle_invoke(struct ubus_client *cl, struct ubus_msg_buf *ub, 
 	if (ubusd_acl_check(cl, obj->path.key, method, UBUS_ACL_ACCESS))
 		return UBUS_STATUS_PERMISSION_DENIED;
 
-	if (!obj->client)
+	if (!obj->client) {
+		/*
+		 * Internal objects take no fd. Close it here, or a reply would
+		 * carry the fd number of the request.
+		 */
+		ubus_msg_close_fd(ub);
 		return obj->recv_msg(cl, ub, method, attr[UBUS_ATTR_DATA]);
+	}
 
 	ub->hdr.peer = cl->id.id;
 	blob_buf_init(&b, 0);
