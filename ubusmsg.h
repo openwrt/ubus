@@ -19,7 +19,7 @@
 
 #define __packetdata __attribute__((packed)) __attribute__((__aligned__(4)))
 
-#define UBUS_MSG_CHUNK_SIZE	65536
+#define UBUS_MSG_CHUNK_SIZE	4096
 
 #define UBUS_CLIENT_ID_CHANNEL		1
 

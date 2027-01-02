@@ -12,6 +12,7 @@
  */
 
 #include <sys/socket.h>
+#include <errno.h>
 #ifdef FreeBSD
 #include <sys/param.h>
 #endif

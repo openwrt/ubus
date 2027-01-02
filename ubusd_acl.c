@@ -18,6 +18,7 @@
 #include <sys/stat.h>
 
 #include <syslog.h>
+#include <stdio.h>
 #include <unistd.h>
 #include <glob.h>
 #include <grp.h>
@@ -44,10 +45,7 @@ struct ubusd_acl_obj {
 
 	bool partial;
 
-	const char *user;
-	const char *group;
-	int uid;
-	int gid;
+	struct ubusd_acl_file *file;
 
 	struct blob_attr *methods;
 	struct blob_attr *tags;
@@ -68,8 +66,6 @@ struct ubusd_acl_file {
 
 	struct blob_attr *blob;
 	struct list_head acl;
-
-	int ok;
 };
 
 const char *ubusd_acl_dir = "/usr/share/acl.d";
@@ -83,15 +79,15 @@ ubusd_acl_match_cred(struct ubus_client *cl, struct ubusd_acl_obj *obj)
 {
 	size_t i;
 
-	if (obj->uid != -1 && cl->uid == obj->uid)
+	if (obj->file->uid != -1 && cl->uid == obj->file->uid)
 		return 0;
 
-	if (obj->gid != -1) {
-		if (cl->gid == obj->gid)
+	if (obj->file->gid != -1) {
+		if (cl->gid == obj->file->gid)
 			return 0;
 
 		for (i = 0; i < cl->n_extra_gid; i++)
-			if (cl->extra_gid[i] == obj->gid)
+			if (cl->extra_gid[i] == obj->file->gid)
 				return 0;
 	}
 
@@ -242,25 +238,19 @@ ubusd_acl_init_client(struct ubus_client *cl, int fd)
 	cl->uid = cred.uid;
 	cl->gid = cred.gid;
 
-	cl->group = strdup(group->gr_name);
-	if (!cl->group) {
-		ULOG_ERR("Failed strdup() for group\n");
-		return -1;
-	}
-
-	cl->user = strdup(pwd->pw_name);
+	cl->user = calloc_a(strlen(pwd->pw_name) + 1,
+			    &cl->group, strlen(group->gr_name) + 1);
 	if (!cl->user) {
-		ULOG_ERR("Failed strdup() for user\n");
-		free(cl->group);
-		cl->group = NULL;
+		ULOG_ERR("Failed calloc_a() for user/group\n");
 		return -1;
 	}
+	strcpy(cl->user, pwd->pw_name);
+	strcpy(cl->group, group->gr_name);
 
 	if (ubusd_acl_load_extra_gids(cl, fd)) {
 		ULOG_ERR("Failed to load extra gids\n");
 		free(cl->user);
 		cl->user = NULL;
-		free(cl->group);
 		cl->group = NULL;
 		return -1;
 	}
@@ -272,7 +262,6 @@ void
 ubusd_acl_free_client(struct ubus_client *cl)
 {
 	free(cl->extra_gid);
-	free(cl->group);
 	free(cl->user);
 }
 
@@ -323,10 +312,7 @@ ubusd_acl_alloc_obj(struct ubusd_acl_file *file, const char *obj)
 	if (!o)
 		return NULL;
 	o->partial = partial;
-	o->user = file->user;
-	o->group = file->group;
-	o->uid = file->uid;
-	o->gid = file->gid;
+	o->file = file;
 	o->avl.key = memcpy(k, obj, len);
 
 	list_add(&o->list, &file->acl);
@@ -354,9 +340,6 @@ ubusd_acl_add_access(struct ubusd_acl_file *file, struct blob_attr *obj)
 	o->methods = tb[ACL_ACCESS_METHODS];
 	o->tags = tb[ACL_ACCESS_TAGS];
 	o->priv = tb[ACL_ACCESS_PRIV];
-
-	if (file->uid > 0 || file->gid > 0)
-		file->ok = 1;
 }
 
 static void
@@ -531,12 +514,15 @@ ubusd_acl_load_file(const char *filename)
 		return -1;
 	}
 
+	const char *base = strrchr(filename, '/');
+	base = base ? base + 1 : filename;
+
 	/*
 	 * The vlist key must stay valid for the node's lifetime; filename
 	 * points into the glob result freed by the caller, so keep a copy.
 	 */
 	file = calloc_a(sizeof(*file), &blob, blob_raw_len(bbuf.head),
-			&name, strlen(filename) + 1);
+			&name, strlen(base) + 1);
 	if (!file)
 		return -1;
 
@@ -545,7 +531,7 @@ ubusd_acl_load_file(const char *filename)
 	memcpy(blob, bbuf.head, blob_raw_len(bbuf.head));
 	INIT_LIST_HEAD(&file->acl);
 
-	vlist_add(&ubusd_acl_files, &file->avl, strcpy(name, filename));
+	vlist_add(&ubusd_acl_files, &file->avl, strcpy(name, base));
 	syslog(LOG_INFO, "loading %s\n", filename);
 
 	return 0;
@@ -581,6 +567,7 @@ ubusd_acl_load(void)
 	}
 
 	globfree(&gl);
+	blob_buf_free(&bbuf);
 	vlist_flush(&ubusd_acl_files);
 	ubusd_acl_seq++;
 	ubusd_send_event(NULL, "ubus.acl.sequence", ubusd_create_sequence_event_msg, NULL);
@@ -626,10 +613,10 @@ ubusd_reply_add(struct ubus_object *obj)
 
 		c = blobmsg_open_table(&b, NULL);
 		blobmsg_add_string(&b, "obj", obj->path.key);
-		if (acl->user)
-			blobmsg_add_string(&b, "user", acl->user);
-		if (acl->group)
-			blobmsg_add_string(&b, "group", acl->group);
+		if (acl->file->user)
+			blobmsg_add_string(&b, "user", acl->file->user);
+		if (acl->file->group)
+			blobmsg_add_string(&b, "group", acl->file->group);
 
 		blobmsg_add_field(&b, blobmsg_type(acl->priv), "acl",
 			blobmsg_data(acl->priv), blobmsg_data_len(acl->priv));

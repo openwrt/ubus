@@ -97,6 +97,9 @@ ubus_proto_send_msg_from_blob(struct ubus_client *cl, struct ubus_msg_buf *ub,
 
 	ubus_msg_send(cl, ub);
 	ubus_msg_free(ub);
+
+	if (b.buflen > 4096)
+		blob_buf_free(&b);
 }
 
 static bool ubusd_send_hello(struct ubus_client *cl)
@@ -312,6 +315,20 @@ static int ubusd_handle_lookup(struct ubus_client *cl, struct ubus_msg_buf *ub, 
 	return rc;
 }
 
+static struct {
+	struct blob_attr hdr;
+	struct blob_attr attr;
+	int status;
+} retmsg_data;
+
+static struct ubus_msg_buf retmsg = {
+	.refcount = ~0U,
+	.hdr.type = UBUS_MSG_STATUS,
+	.data = &retmsg_data.hdr,
+	.fd = -1,
+	.len = sizeof(retmsg_data),
+};
+
 int ubusd_cmd_lookup(struct ubus_client *cl, struct ubus_client_cmd *cmd)
 {
 	struct ubus_msg_buf *ub = cmd->msg;
@@ -322,14 +339,11 @@ int ubusd_cmd_lookup(struct ubus_client *cl, struct ubus_client_cmd *cmd)
 	ret = __ubusd_handle_lookup(cl, ub, attr, cmd);
 
 	if (ret != -2) {
-		struct ubus_msg_buf *retmsg = cl->retmsg;
-		int *retmsg_data = blob_data(blob_data(retmsg->data));
+		retmsg.hdr.seq = ub->hdr.seq;
+		retmsg.hdr.peer = ub->hdr.peer;
 
-		retmsg->hdr.seq = ub->hdr.seq;
-		retmsg->hdr.peer = ub->hdr.peer;
-
-		*retmsg_data = htonl(ret);
-		ubus_msg_send(cl, retmsg);
+		retmsg_data.status = htonl(ret);
+		ubus_msg_send(cl, &retmsg);
 	}
 	return ret;
 }
@@ -549,11 +563,9 @@ void ubusd_proto_receive_message(struct ubus_client *cl, struct ubus_msg_buf *ub
 {
 	ubus_cmd_cb cb = NULL;
 	int ret;
-	struct ubus_msg_buf *retmsg = cl->retmsg;
-	int *retmsg_data = blob_data(blob_data(retmsg->data));
 
-	retmsg->hdr.seq = ub->hdr.seq;
-	retmsg->hdr.peer = ub->hdr.peer;
+	retmsg.hdr.seq = ub->hdr.seq;
+	retmsg.hdr.peer = ub->hdr.peer;
 
 	if (ub->hdr.type < __UBUS_MSG_LAST)
 		cb = handlers[ub->hdr.type];
@@ -577,25 +589,8 @@ void ubusd_proto_receive_message(struct ubus_client *cl, struct ubus_msg_buf *ub
 	if (ret == -1)
 		return;
 
-	*retmsg_data = htonl(ret);
-	ubus_msg_send(cl, retmsg);
-}
-
-static int ubusd_proto_init_retmsg(struct ubus_client *cl)
-{
-	struct blob_buf *b = &cl->b;
-
-	if (blob_buf_init(&cl->b, 0))
-		return -1;
-	blob_put_int32(&cl->b, UBUS_ATTR_STATUS, 0);
-
-	/* we make the 'retmsg' buffer shared with the blob_buf b, to reduce mem duplication */
-	cl->retmsg = ubus_msg_new(b->head, blob_raw_len(b->head), true);
-	if (!cl->retmsg)
-		return -1;
-
-	cl->retmsg->hdr.type = UBUS_MSG_STATUS;
-	return 0;
+	retmsg_data.status = htonl(ret);
+	ubus_msg_send(cl, &retmsg);
 }
 
 struct ubus_client *ubusd_proto_new_client(int fd, uloop_fd_handler cb)
@@ -619,18 +614,12 @@ struct ubus_client *ubusd_proto_new_client(int fd, uloop_fd_handler cb)
 	if (!ubus_alloc_id(&clients, &cl->id, 0))
 		goto acl_free;
 
-	if (ubusd_proto_init_retmsg(cl))
-		goto delete_no_retmsg;
-
 	if (!ubusd_send_hello(cl))
 		goto delete;
 
 	return cl;
 
 delete:
-	ubus_msg_free(cl->retmsg);
-delete_no_retmsg:
-	blob_buf_free(&cl->b);
 	ubus_free_id(&clients, &cl->id);
 acl_free:
 	ubusd_acl_free_client(cl);
@@ -646,9 +635,6 @@ void ubusd_proto_free_client(struct ubus_client *cl)
 	list_for_each_entry_safe(obj, tmp, &cl->objects, list) {
 		ubusd_free_object(obj);
 	}
-
-	ubus_msg_free(cl->retmsg);
-	blob_buf_free(&cl->b);
 
 	ubusd_acl_free_client(cl);
 	ubus_free_id(&clients, &cl->id);
@@ -693,4 +679,8 @@ void ubus_notify_unsubscribe(struct ubus_subscription *s)
 static void __constructor ubusd_proto_init(void)
 {
 	ubus_init_id_tree(&clients);
+	retmsg_data.hdr.id_len = cpu_to_be32(sizeof(retmsg_data));
+	retmsg_data.attr.id_len = cpu_to_be32((UBUS_ATTR_STATUS << 24) |
+					      (sizeof(retmsg_data.attr) +
+					       sizeof(retmsg_data.status)));
 }

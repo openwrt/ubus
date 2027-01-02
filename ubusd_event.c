@@ -194,6 +194,9 @@ int ubusd_send_event(struct ubus_client *cl, const char *id,
 	if (ub)
 		ubus_msg_free(ub);
 
+	if (b.buflen > 4096)
+		blob_buf_free(&b);
+
 	return ret;
 }
 
