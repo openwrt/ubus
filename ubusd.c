@@ -12,12 +12,12 @@
  */
 
 #include <sys/socket.h>
+#include <errno.h>
 #ifdef FreeBSD
 #include <sys/param.h>
 #endif
 
 #include "ubusd.h"
-#include <errno.h>
 
 #define USES_EXTERNAL_BUFFER ~0U
 

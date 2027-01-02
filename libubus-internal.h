@@ -18,7 +18,7 @@ extern struct blob_buf b;
 extern const struct ubus_method watch_method;
 
 __hidden struct blob_attr **ubus_parse_msg(struct blob_attr *msg, size_t len);
-bool __hidden ubus_validate_hdr(struct ubus_msghdr *hdr);
+bool ubus_validate_hdr(struct ubus_msghdr *hdr);
 void __hidden ubus_handle_data(struct uloop_fd *u, unsigned int events);
 int __hidden ubus_send_msg(struct ubus_context *ctx, uint32_t seq,
 			   struct blob_attr *msg, int cmd, uint32_t peer, int fd);
