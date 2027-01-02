@@ -24,9 +24,9 @@
 #include <libubox/blob.h>
 #include <libubox/blobmsg.h>
 
+#include <errno.h>
 #include "libubus.h"
 #include "libubus-internal.h"
-#include <errno.h>
 
 #define STATIC_IOV(_var) { .iov_base = (char *) &(_var), .iov_len = sizeof(_var) }
 
@@ -255,9 +255,9 @@ static bool alloc_msg_buf(struct ubus_context *ctx, int len)
 	if (!ctx->msgbuf.data)
 		buf_len = 0;
 
-	rem = (len % 4096);
+	rem = (len % UBUS_MSG_CHUNK_SIZE);
 	if (rem > 0)
-		len += 4096 - rem;
+		len += UBUS_MSG_CHUNK_SIZE - rem;
 
 	if (len < buf_len &&
 	    ++ctx->msgbuf_reduction_counter > UBUS_MSGBUF_REDUCTION_INTERVAL) {
@@ -339,14 +339,6 @@ void __hidden ubus_handle_data(struct uloop_fd *u, unsigned int events)
 			break;
 		ubus_process_msg(ctx, &ctx->msgbuf, recv_fd);
 		recv_fd = -1;
-		if (ctx->msgbuf_data_len > 4096 && !ctx->stack_depth) {
-			void *ptr = realloc(ctx->msgbuf.data, 4096);
-
-			if (ptr) {
-				ctx->msgbuf.data = ptr;
-				ctx->msgbuf_data_len = 4096;
-			}
-		}
 		if (uloop_cancelling() || ctx->cancel_poll)
 			break;
 	}

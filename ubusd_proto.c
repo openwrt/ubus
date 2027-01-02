@@ -317,6 +317,7 @@ static int ubusd_handle_lookup(struct ubus_client *cl, struct ubus_msg_buf *ub, 
 
 static struct {
 	struct blob_attr hdr;
+	struct blob_attr attr;
 	int status;
 } retmsg_data;
 
@@ -678,5 +679,8 @@ void ubus_notify_unsubscribe(struct ubus_subscription *s)
 static void __constructor ubusd_proto_init(void)
 {
 	ubus_init_id_tree(&clients);
-	retmsg_data.hdr.id_len = cpu_to_be32((UBUS_ATTR_STATUS << 24) | sizeof(retmsg_data));
+	retmsg_data.hdr.id_len = cpu_to_be32(sizeof(retmsg_data));
+	retmsg_data.attr.id_len = cpu_to_be32((UBUS_ATTR_STATUS << 24) |
+					      (sizeof(retmsg_data.attr) +
+					       sizeof(retmsg_data.status)));
 }
