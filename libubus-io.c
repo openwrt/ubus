@@ -24,6 +24,7 @@
 #include <libubox/blob.h>
 #include <libubox/blobmsg.h>
 
+#include <errno.h>
 #include "libubus.h"
 #include "libubus-internal.h"
 
@@ -129,7 +130,7 @@ int __hidden ubus_send_msg(struct ubus_context *ctx, uint32_t seq,
 	struct iovec iov[2] = {
 		STATIC_IOV(hdr)
 	};
-	int ret;
+	int ret = -1;
 
 	hdr.version = 0;
 	hdr.type = cmd;
@@ -146,16 +147,11 @@ int __hidden ubus_send_msg(struct ubus_context *ctx, uint32_t seq,
 
 	/* The peer discards anything larger and, on the ubusd path, disconnects
 	 * us for sending it, so fail here and let the caller find out. */
-	if (blob_pad_len(msg) > UBUS_MAX_MSGLEN) {
-		if (fd >= 0)
-			close(fd);
-
-		return -1;
+	if (blob_pad_len(msg) <= UBUS_MAX_MSGLEN) {
+		ret = writev_retry(ctx->sock.fd, iov, ARRAY_SIZE(iov), fd);
+		if (ret < 0)
+			ctx->sock.eof = true;
 	}
-
-	ret = writev_retry(ctx->sock.fd, iov, ARRAY_SIZE(iov), fd);
-	if (ret < 0)
-		ctx->sock.eof = true;
 
 	if (fd >= 0)
 		close(fd);

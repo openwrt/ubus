@@ -49,9 +49,9 @@ ubusd_monitor_connect(struct ubus_client *cl, struct ubus_msg_buf *ub)
 static struct ubus_monitor*
 ubusd_monitor_find(struct ubus_client *cl)
 {
-	struct ubus_monitor *m, *tmp;
+	struct ubus_monitor *m;
 
-	list_for_each_entry_safe(m, tmp, &monitors, list) {
+	list_for_each_entry(m, &monitors, list) {
 		if (m->cl != cl)
 			continue;
 

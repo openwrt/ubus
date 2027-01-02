@@ -18,6 +18,7 @@
 #include <sys/stat.h>
 
 #include <syslog.h>
+#include <stdio.h>
 #include <unistd.h>
 #include <glob.h>
 #include <grp.h>
@@ -52,10 +53,7 @@ struct ubusd_acl_obj {
 	struct blob_attr *methods;
 	struct blob_attr *tags;
 	struct blob_attr *priv;
-	bool subscribe;
-	bool publish;
-	bool listen;
-	bool send;
+	uint8_t flags;
 };
 
 struct ubusd_acl_file {
@@ -138,22 +136,10 @@ ubusd_acl_check(struct ubus_client *cl, const char *obj,
 
 		switch (type) {
 		case UBUS_ACL_PUBLISH:
-			if (acl->publish)
-				return 0;
-			break;
-
 		case UBUS_ACL_SUBSCRIBE:
-			if (acl->subscribe)
-				return 0;
-			break;
-
 		case UBUS_ACL_LISTEN:
-			if (acl->listen)
-				return 0;
-			break;
-
 		case UBUS_ACL_SEND:
-			if (acl->send)
+			if (acl->flags & (1 << type))
 				return 0;
 			break;
 
@@ -251,21 +237,21 @@ ubusd_acl_init_client(struct ubus_client *cl, int fd)
 	cl->user = strdup(pwd->pw_name);
 	if (!cl->user) {
 		ULOG_ERR("Failed strdup() for user\n");
-		free(cl->group);
-		cl->group = NULL;
-		return -1;
+		goto err;
 	}
 
 	if (ubusd_acl_load_extra_gids(cl, fd)) {
 		ULOG_ERR("Failed to load extra gids\n");
-		free(cl->user);
-		cl->user = NULL;
-		free(cl->group);
-		cl->group = NULL;
-		return -1;
+		goto err;
 	}
 
 	return 0;
+
+err:
+	ubusd_acl_free_client(cl);
+	cl->user = NULL;
+	cl->group = NULL;
+	return -1;
 }
 
 void
@@ -360,45 +346,25 @@ ubusd_acl_add_access(struct ubusd_acl_file *file, struct blob_attr *obj)
 }
 
 static void
-ubusd_acl_add_subscribe(struct ubusd_acl_file *file, const char *obj)
+ubusd_acl_add_flag(struct ubusd_acl_file *file, struct blob_attr *attr,
+		   enum ubusd_acl_type type)
 {
-	struct ubusd_acl_obj *o = ubusd_acl_alloc_obj(file, obj);
+	struct blob_attr *cur;
+	size_t rem;
 
-	if (!o)
+	if (!attr)
 		return;
 
-	o->subscribe = true;
-}
+	blobmsg_for_each_attr(cur, attr, rem) {
+		struct ubusd_acl_obj *o;
 
-static void
-ubusd_acl_add_publish(struct ubusd_acl_file *file, const char *obj)
-{
-	struct ubusd_acl_obj *o = ubusd_acl_alloc_obj(file, obj);
+		if (blobmsg_type(cur) != BLOBMSG_TYPE_STRING)
+			continue;
 
-	if (!o)
-		return;
-
-	o->publish = true;
-}
-
-static void ubusd_acl_add_listen(struct ubusd_acl_file *file, const char *obj)
-{
-	struct ubusd_acl_obj *o = ubusd_acl_alloc_obj(file, obj);
-
-	if (!o)
-		return;
-
-	o->listen = true;
-}
-
-static void ubusd_acl_add_send(struct ubusd_acl_file *file, const char *obj)
-{
-	struct ubusd_acl_obj *o = ubusd_acl_alloc_obj(file, obj);
-
-	if (!o)
-		return;
-
-	o->send = true;
+		o = ubusd_acl_alloc_obj(file, blobmsg_get_string(cur));
+		if (o)
+			o->flags |= 1 << type;
+	}
 }
 
 enum {
@@ -444,7 +410,7 @@ ubusd_acl_file_add(struct ubusd_acl_file *file)
 		if (pwd)
 			file->uid = pwd->pw_uid;
 		else
-			syslog(LOG_ERR, "unknown user %s\n", file->user);
+			syslog(LOG_ERR, "unknown %s %s\n", "user", file->user);
 	} else if (tb[ACL_GROUP]) {
 		struct group *grp;
 
@@ -453,7 +419,7 @@ ubusd_acl_file_add(struct ubusd_acl_file *file)
 		if (grp)
 			file->gid = grp->gr_gid;
 		else
-			syslog(LOG_ERR, "unknown group %s\n", file->group);
+			syslog(LOG_ERR, "unknown %s %s\n", "group", file->group);
 	} else {
 		return;
 	}
@@ -462,25 +428,10 @@ ubusd_acl_file_add(struct ubusd_acl_file *file)
 		blobmsg_for_each_attr(cur, tb[ACL_ACCESS], rem)
 			ubusd_acl_add_access(file, cur);
 
-	if (tb[ACL_SUBSCRIBE])
-		blobmsg_for_each_attr(cur, tb[ACL_SUBSCRIBE], rem)
-			if (blobmsg_type(cur) == BLOBMSG_TYPE_STRING)
-				ubusd_acl_add_subscribe(file, blobmsg_get_string(cur));
-
-	if (tb[ACL_PUBLISH])
-		blobmsg_for_each_attr(cur, tb[ACL_PUBLISH], rem)
-			if (blobmsg_type(cur) == BLOBMSG_TYPE_STRING)
-				ubusd_acl_add_publish(file, blobmsg_get_string(cur));
-
-	if (tb[ACL_LISTEN])
-		blobmsg_for_each_attr(cur, tb[ACL_LISTEN], rem)
-			if (blobmsg_type(cur) == BLOBMSG_TYPE_STRING)
-				ubusd_acl_add_listen(file, blobmsg_get_string(cur));
-
-	if (tb[ACL_SEND])
-		blobmsg_for_each_attr(cur, tb[ACL_SEND], rem)
-			if (blobmsg_type(cur) == BLOBMSG_TYPE_STRING)
-				ubusd_acl_add_send(file, blobmsg_get_string(cur));
+	ubusd_acl_add_flag(file, tb[ACL_SUBSCRIBE], UBUS_ACL_SUBSCRIBE);
+	ubusd_acl_add_flag(file, tb[ACL_PUBLISH], UBUS_ACL_PUBLISH);
+	ubusd_acl_add_flag(file, tb[ACL_LISTEN], UBUS_ACL_LISTEN);
+	ubusd_acl_add_flag(file, tb[ACL_SEND], UBUS_ACL_SEND);
 }
 
 static void
@@ -505,10 +456,7 @@ ubusd_create_sequence_event_msg(void *priv, const char *id)
 {
 	void *s;
 
-	blob_buf_init(&b, 0);
-	blob_put_int32(&b, UBUS_ATTR_OBJID, 0);
-	blob_put_string(&b, UBUS_ATTR_METHOD, id);
-	blob_put_int8(&b, UBUS_ATTR_NO_REPLY, true);
+	ubusd_event_msg_init(id);
 	s = blob_nest_start(&b, UBUS_ATTR_DATA);
 	blobmsg_add_u32(&b, "sequence", ubusd_acl_seq);
 	blob_nest_end(&b, s);

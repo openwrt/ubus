@@ -21,9 +21,6 @@ ubus_process_unsubscribe(struct ubus_context *ctx, struct ubus_msghdr *hdr,
 {
 	struct ubus_subscriber *s;
 
-	if (fd >= 0)
-		close(fd);
-
 	if (!obj || !attrbuf[UBUS_ATTR_TARGET])
 		return;
 
@@ -39,9 +36,6 @@ static void
 ubus_process_notify(struct ubus_context *ctx, struct ubus_msghdr *hdr,
 		    struct ubus_object *obj, struct blob_attr **attrbuf, int fd)
 {
-	if (fd >= 0)
-		close(fd);
-
 	if (!obj || !attrbuf[UBUS_ATTR_ACTIVE])
 		return;
 
@@ -120,16 +114,11 @@ found:
 		ret = (method ? method->handler : ctx->request_handler)(ctx, obj,
 			&req, blob_data(attrbuf[UBUS_ATTR_METHOD]),
 			attrbuf[UBUS_ATTR_DATA]);
-	if (req.deferred || no_reply) {
-		if (req.req_fd >= 0)
-			close(req.req_fd);
-		return;
-	}
-
 send:
 	if (req.req_fd >= 0)
 		close(req.req_fd);
-	ubus_complete_deferred_request(ctx, &req, ret);
+	if (!req.deferred && !no_reply)
+		ubus_complete_deferred_request(ctx, &req, ret);
 }
 
 
@@ -166,6 +155,11 @@ void __hidden ubus_process_obj_msg(struct ubus_context *ctx, struct ubus_msghdr_
 	if (buf == &ctx->msgbuf) {
 		prev_data = buf->data;
 		buf->data = NULL;
+	}
+
+	if (cb != ubus_process_invoke && fd >= 0) {
+		close(fd);
+		fd = -1;
 	}
 
 	cb(ctx, hdr, obj, attrbuf, fd);

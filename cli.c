@@ -12,6 +12,7 @@
  */
 
 #include <unistd.h>
+#include <stdio.h>
 
 #include <libubox/blobmsg_json.h>
 #include "libubus.h"
@@ -197,6 +198,14 @@ static void do_listen(struct ubus_context *ctx, struct cli_listen_data *data)
 	uloop_done();
 }
 
+static int ubus_cli_reg_error(const char *event, int ret)
+{
+	if (!simple_output)
+		fprintf(stderr, "Error while registering for event '%s': %s\n",
+			event, ubus_strerror(ret));
+	return -1;
+}
+
 static int ubus_cli_listen(struct ubus_context *ctx, int argc, char **argv)
 {
 	struct ubus_event_handler ev = {
@@ -226,12 +235,8 @@ static int ubus_cli_listen(struct ubus_context *ctx, int argc, char **argv)
 		event = argv[0];
 	} while (1);
 
-	if (ret) {
-		if (!simple_output)
-			fprintf(stderr, "Error while registering for event '%s': %s\n",
-				event, ubus_strerror(ret));
-		return -1;
-	}
+	if (ret)
+		return ubus_cli_reg_error(event, ret);
 
 	do_listen(ctx, &data);
 
@@ -266,12 +271,8 @@ static int ubus_cli_subscribe(struct ubus_context *ctx, int argc, char **argv)
 		ret = ubus_subscribe(ctx, &sub, id);
 	}
 
-	if (ret) {
-		if (!simple_output)
-			fprintf(stderr, "Error while registering for event '%s': %s\n",
-				event, ubus_strerror(ret));
-		return -1;
-	}
+	if (ret)
+		return ubus_cli_reg_error(event, ret);
 
 	do_listen(ctx, &data);
 
@@ -373,9 +374,6 @@ static int ubus_cli_wait_for(struct ubus_context *ctx, int argc, char **argv)
 
 	ret = ubus_register_event_handler(ctx, &data.ev, "ubus.object.add");
 	if (ret)
-		return ret;
-
-	if (!data.n_pending)
 		return ret;
 
 	ret = ubus_lookup(ctx, NULL, wait_list_cb, &data);
@@ -494,16 +492,15 @@ ubus_cli_monitor_cb(struct ubus_context *ctx, uint32_t seq, struct blob_attr *ms
 	uint32_t client, peer, type;
 	bool send;
 	char *data;
+	int i;
 
 	blob_parse_untrusted(msg, blob_raw_len(msg), tb, policy, UBUS_MONITOR_MAX);
 
-	if (!tb[UBUS_MONITOR_CLIENT] ||
-	    !tb[UBUS_MONITOR_PEER] ||
-	    !tb[UBUS_MONITOR_SEND] ||
-	    !tb[UBUS_MONITOR_TYPE] ||
-	    !tb[UBUS_MONITOR_DATA]) {
-		printf("Invalid monitor msg\n");
-		return;
+	for (i = 0; i < UBUS_MONITOR_MAX; i++) {
+		if (i != UBUS_MONITOR_SEQ && !tb[i]) {
+			printf("Invalid monitor msg\n");
+			return;
+		}
 	}
 
 	send = blob_get_int32(tb[UBUS_MONITOR_SEND]);
@@ -612,8 +609,7 @@ int main(int argc, char **argv)
 			ubus_socket = optarg;
 			break;
 		case 't':
-			listen_timeout = atoi(optarg);
-			timeout = atoi(optarg);
+			listen_timeout = timeout = atoi(optarg);
 			break;
 		case 'S':
 			simple_output = true;

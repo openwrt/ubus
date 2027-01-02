@@ -15,6 +15,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <stdio.h>
 
 #include <libubox/blob.h>
 #include <libubox/blobmsg.h>
@@ -23,7 +24,7 @@
 #include "libubus-internal.h"
 #include "ubusmsg.h"
 
-const char *__ubus_strerror[__UBUS_STATUS_LAST] = {
+static const char *__ubus_strerror[__UBUS_STATUS_LAST] = {
 	[UBUS_STATUS_OK] = "Success",
 	[UBUS_STATUS_INVALID_COMMAND] = "Invalid command",
 	[UBUS_STATUS_INVALID_ARGUMENT] = "Invalid argument",
@@ -51,10 +52,7 @@ static int ubus_cmp_id(const void *k1, const void *k2, void *ptr)
 {
 	const uint32_t *id1 = k1, *id2 = k2;
 
-	if (*id1 < *id2)
-		return -1;
-	else
-		return *id1 > *id2;
+	return (*id1 > *id2) - (*id1 < *id2);
 }
 
 const char *ubus_strerror(int error)
@@ -174,11 +172,9 @@ static void ubus_lookup_cb(struct ubus_request *ureq, int type, struct blob_attr
 	req->cb(ureq->ctx, &obj, ureq->priv);
 }
 
-int ubus_lookup(struct ubus_context *ctx, const char *path,
-		ubus_lookup_handler_t cb, void *priv)
+static int ubus_lookup_common(struct ubus_context *ctx, struct ubus_request *req,
+			      const char *path, ubus_data_handler_t cb, void *priv)
 {
-	struct ubus_lookup_request lookup;
-
 	if (ubus_context_is_channel(ctx))
 		return UBUS_STATUS_INVALID_ARGUMENT;
 
@@ -186,13 +182,21 @@ int ubus_lookup(struct ubus_context *ctx, const char *path,
 	if (path)
 		blob_put_string(&b, UBUS_ATTR_OBJPATH, path);
 
-	if (ubus_start_request(ctx, &lookup.req, b.head, UBUS_MSG_LOOKUP, 0) < 0)
+	if (ubus_start_request(ctx, req, b.head, UBUS_MSG_LOOKUP, 0) < 0)
 		return UBUS_STATUS_INVALID_ARGUMENT;
 
-	lookup.req.raw_data_cb = ubus_lookup_cb;
-	lookup.req.priv = priv;
+	req->raw_data_cb = cb;
+	req->priv = priv;
+	return ubus_complete_request(ctx, req, 0);
+}
+
+int ubus_lookup(struct ubus_context *ctx, const char *path,
+		ubus_lookup_handler_t cb, void *priv)
+{
+	struct ubus_lookup_request lookup;
+
 	lookup.cb = cb;
-	return ubus_complete_request(ctx, &lookup.req, 0);
+	return ubus_lookup_common(ctx, &lookup.req, path, ubus_lookup_cb, priv);
 }
 
 static void ubus_lookup_id_cb(struct ubus_request *req, int type, struct blob_attr *msg)
@@ -212,20 +216,7 @@ int ubus_lookup_id(struct ubus_context *ctx, const char *path, uint32_t *id)
 {
 	struct ubus_request req;
 
-	if (ubus_context_is_channel(ctx))
-		return UBUS_STATUS_INVALID_ARGUMENT;
-
-	blob_buf_init(&b, 0);
-	if (path)
-		blob_put_string(&b, UBUS_ATTR_OBJPATH, path);
-
-	if (ubus_start_request(ctx, &req, b.head, UBUS_MSG_LOOKUP, 0) < 0)
-		return UBUS_STATUS_INVALID_ARGUMENT;
-
-	req.raw_data_cb = ubus_lookup_id_cb;
-	req.priv = id;
-
-	return ubus_complete_request(ctx, &req, 0);
+	return ubus_lookup_common(ctx, &req, path, ubus_lookup_id_cb, id);
 }
 
 static int ubus_event_cb(struct ubus_context *ctx, struct ubus_object *obj,
@@ -456,25 +447,15 @@ int ubus_channel_connect(struct ubus_context *ctx, int fd,
 	if (__ubus_ctx_init(ctx))
 	    return -1;
 
-	if (ctx->sock.fd >= 0) {
-		if (ctx->sock.registered)
-			uloop_fd_delete(&ctx->sock);
-
-		close(ctx->sock.fd);
-	}
-
 	int flags = fcntl(fd, F_GETFL);
 	if (flags < 0 ||
 	    fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0 ||
 	    fcntl(fd, F_SETFD, FD_CLOEXEC) < 0) {
-		ctx->sock.fd = -1;
 		free(ctx->msgbuf.data);
 		ctx->msgbuf.data = NULL;
 		return -1;
 	}
 
-	ctx->sock.eof = false;
-	ctx->sock.error = false;
 	ctx->sock.fd = fd;
 	ctx->local_id = UBUS_CLIENT_ID_CHANNEL;
 	ctx->request_handler = handler;
