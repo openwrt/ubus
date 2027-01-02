@@ -16,6 +16,8 @@
 #include <fcntl.h>
 #include <stdio.h>
 
+#include <libubox/blobmsg.h>
+
 #include "libubus.h"
 #include "libubus-internal.h"
 

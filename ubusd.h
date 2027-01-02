@@ -41,7 +41,11 @@ struct ubus_msg_buf_list {
 	struct ubus_msg_buf *msg;
 };
 
-struct ubus_client_cmd;
+struct ubus_client_cmd {
+	struct list_head list;
+	struct ubus_msg_buf *msg;
+	char *lookup_path;
+};
 
 struct ubus_client {
 	struct ubus_id id;
@@ -72,8 +76,6 @@ struct ubus_client {
 	} hdrbuf;
 };
 
-extern const char *ubusd_acl_dir;
-
 struct ubus_msg_buf *ubus_msg_new(void *data, int len, bool shared);
 void ubus_msg_send(struct ubus_client *cl, struct ubus_msg_buf *ub);
 ssize_t ubus_msg_writev(int fd, struct ubus_msg_buf *ub, size_t offset);
@@ -94,8 +96,6 @@ void ubusd_event_cleanup_object(struct ubus_object *obj);
 void ubusd_send_obj_event(struct ubus_object *obj, bool add);
 int ubusd_send_event(struct ubus_client *cl, const char *id,
 		     event_fill_cb fill_cb, void *cb_priv);
-
-void ubusd_acl_init(void);
 
 void ubusd_monitor_init(void);
 void ubusd_monitor_message(struct ubus_client *cl, struct ubus_msg_buf *ub, bool send);

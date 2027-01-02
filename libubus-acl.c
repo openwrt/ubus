@@ -11,6 +11,9 @@
  * GNU General Public License for more details.
  */
 
+#include <libubox/blob.h>
+#include <libubox/blobmsg.h>
+
 #include "libubus.h"
 
 static struct ubus_event_handler acl_event;

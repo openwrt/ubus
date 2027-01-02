@@ -22,6 +22,11 @@ enum ubusd_acl_type {
 	UBUS_ACL_SEND,
 };
 
+struct ubus_client;
+
+extern const char *ubusd_acl_dir;
+
+void ubusd_acl_init(void);
 int ubusd_acl_check(struct ubus_client *cl, const char *obj, const char *method, enum ubusd_acl_type type);
 int ubusd_acl_init_client(struct ubus_client *cl, int fd);
 void ubusd_acl_free_client(struct ubus_client *cl);

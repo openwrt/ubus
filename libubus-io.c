@@ -24,9 +24,9 @@
 #include <libubox/blob.h>
 #include <libubox/blobmsg.h>
 
+#include <errno.h>
 #include "libubus.h"
 #include "libubus-internal.h"
-#include <errno.h>
 
 #define STATIC_IOV(_var) { .iov_base = (char *) &(_var), .iov_len = sizeof(_var) }
 

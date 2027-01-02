@@ -21,7 +21,6 @@
 
 #include "ubusd.h"
 #include "ubusd_acl.h"
-#include "ubusd_cmd.h"
 
 static void ubus_client_cmd_free(struct ubus_client_cmd *cmd);
 
