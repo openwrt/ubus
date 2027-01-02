@@ -11,13 +11,10 @@
  * GNU General Public License for more details.
  */
 
-#include <unistd.h>
-
 #include <libubox/blob.h>
 #include <libubox/blobmsg.h>
 
 #include "libubus.h"
-#include <libubox/avl-cmp.h>
 
 static struct ubus_event_handler acl_event;
 static struct ubus_request acl_req;

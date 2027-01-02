@@ -8,17 +8,19 @@
 
 #include <sys/socket.h>
 #include <sys/stat.h>
-#include <sys/types.h>
 #ifdef FreeBSD
 #include <sys/param.h>
 #endif
 #include <fcntl.h>
 #include <string.h>
 #include <syslog.h>
+#include <errno.h>
+#include <stdio.h>
 
 #include <libubox/usock.h>
 
 #include "ubusd.h"
+#include "ubusd_acl.h"
 
 static void ubus_client_cmd_free(struct ubus_client_cmd *cmd);
 

@@ -18,7 +18,7 @@
 #include <sys/stat.h>
 
 #include <syslog.h>
-#include <unistd.h>
+#include <stdio.h>
 #include <glob.h>
 #include <grp.h>
 #include <pwd.h>
@@ -29,6 +29,7 @@
 #include <libubox/ulog.h>
 
 #include "ubusd.h"
+#include "ubusd_acl.h"
 
 #ifndef SO_PEERCRED
 struct ucred {

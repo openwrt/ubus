@@ -21,7 +21,6 @@
 #include "ubusd_id.h"
 #include "ubusd_obj.h"
 #include "ubusmsg.h"
-#include "ubusd_acl.h"
 
 #define UBUS_OBJ_HASH_BITS	4
 #define UBUS_CLIENT_MAX_TXQ_LEN	UBUS_MAX_MSGLEN
@@ -77,13 +76,6 @@ struct ubus_client {
 	} hdrbuf;
 };
 
-struct ubus_path {
-	struct list_head list;
-	const char name[];
-};
-
-extern const char *ubusd_acl_dir;
-
 struct ubus_msg_buf *ubus_msg_new(void *data, int len, bool shared);
 void ubus_msg_send(struct ubus_client *cl, struct ubus_msg_buf *ub);
 ssize_t ubus_msg_writev(int fd, struct ubus_msg_buf *ub, size_t offset);
@@ -104,8 +96,6 @@ void ubusd_event_cleanup_object(struct ubus_object *obj);
 void ubusd_send_obj_event(struct ubus_object *obj, bool add);
 int ubusd_send_event(struct ubus_client *cl, const char *id,
 		     event_fill_cb fill_cb, void *cb_priv);
-
-void ubusd_acl_init(void);
 
 void ubusd_monitor_init(void);
 void ubusd_monitor_message(struct ubus_client *cl, struct ubus_msg_buf *ub, bool send);
